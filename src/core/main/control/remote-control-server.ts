@@ -169,8 +169,9 @@ export class RemoteControlServer {
 
     this.app.post('/api/switch-mode', (_request, response) => {
       const nextMode: AppMode = this.appMode === 'remote_control' ? 'tv' : 'remote_control';
+      this.setAppMode(nextMode);
       this.switchAppModeHandler?.(nextMode);
-      response.json({ ok: true });
+      response.json({ ok: true, mode: nextMode });
     });
 
     this.registerExtraRoutes(this.app);

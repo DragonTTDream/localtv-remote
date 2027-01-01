@@ -46,6 +46,10 @@
            PAIR SCREEN  (visible when offline)
            ════════════════════════════════════ -->
       <div class="screen screen--pair" id="pair-screen">
+        <div class="lang-switch lang-switch--pair" role="group" aria-label="Language" data-i18n-aria-label="lang.ariaLabel">
+          <button class="lang-switch__btn" type="button" data-lang="zh">中文</button>
+          <button class="lang-switch__btn" type="button" data-lang="en">English</button>
+        </div>
         <div class="pair">
           <div class="pair__logo">
             <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
@@ -53,21 +57,22 @@
               <polyline points="34 38 24 32 14 38" />
             </svg>
           </div>
-          <h1 class="pair__title">LocalTV Remote</h1>
-          <p class="pair__subtitle">Enter the pairing code shown on your TV</p>
+          <h1 class="pair__title" data-i18n="app.brand">LocalTV Remote</h1>
+          <p class="pair__subtitle" data-i18n="pair.subtitle">Enter the pairing code shown on your TV</p>
           <form class="pair__form" id="pair-form" autocomplete="on">
             <input class="pair__input" id="pair-code"
                    name="pair-code"
                    aria-label="LocalTV pairing code"
+                   data-i18n-aria-label="pair.codeAria"
                    inputmode="numeric"
                    maxlength="6"
                    placeholder="000000"
                    autocomplete="one-time-code" />
-            <button class="pair__btn" id="connect-btn" type="submit">Connect</button>
+            <button class="pair__btn" id="connect-btn" type="submit" data-i18n="pair.connect">Connect</button>
           </form>
           <div class="pair__status" id="pair-status">
             <span class="pair__status-dot" id="conn-dot"></span>
-            <span class="pair__status-label" id="conn-label">Waiting for code</span>
+            <span class="pair__status-label" id="conn-label" data-i18n="pair.waiting">Waiting for code</span>
           </div>
         </div>
       </div>
@@ -79,40 +84,47 @@
 
         <!-- ── Header ── -->
         <header class="header">
-          <button class="header__btn" id="mute-toggle" type="button" aria-label="Toggle mute">
+          <button class="header__btn" id="mute-toggle" type="button" aria-label="Toggle mute" data-i18n-aria-label="header.muteAria">
             <span class="icon-slot" data-hgi="volumeMute"></span>
           </button>
           <div class="header__device">
             <span class="header__conn-dot" id="header-dot"></span>
-            <span class="header__device-name">LocalTV</span>
+            <span class="header__device-name" data-i18n="app.deviceName">LocalTV</span>
           </div>
           <div class="header__actions">
-            <button class="header__btn" id="settings-btn" type="button" aria-label="Remote settings">
+            <button class="header__btn" id="settings-btn" type="button" aria-label="Remote settings" data-i18n-aria-label="header.settingsAria">
               <span class="icon-slot" data-hgi="settings"></span>
             </button>
-            <button class="header__btn" id="power-btn" type="button" aria-label="Power options">
+            <button class="header__btn" id="power-btn" type="button" aria-label="Power options" data-i18n-aria-label="header.powerAria">
               <span class="icon-slot" data-hgi="power"></span>
             </button>
           </div>
         </header>
         <aside class="settings" id="settings-panel" hidden>
-          <span class="section-label">Remote Settings</span>
+          <span class="section-label" data-i18n="settings.title">Remote Settings</span>
           <label class="settings__row" for="pointer-speed">
-            <span>Pointer speed</span>
+            <span data-i18n="settings.pointerSpeed">Pointer speed</span>
             <input class="settings__range" id="pointer-speed" type="range" min="1" max="3.2" step="0.1" value="1.0" />
             <strong id="pointer-speed-value">1.0x</strong>
           </label>
           <label class="settings__row" for="cursor-visibility">
-            <span>Show remote cursor</span>
+            <span data-i18n="settings.showCursor">Show remote cursor</span>
             <input id="cursor-visibility" type="checkbox" checked />
           </label>
           <label class="settings__row" for="power-action">
-            <span>Power button action</span>
+            <span data-i18n="settings.powerAction">Power button action</span>
             <select class="settings__select" id="power-action">
-              <option value="sleep">Sleep</option>
-              <option value="shutdown">Shutdown</option>
+              <option value="sleep" data-i18n="settings.sleep">Sleep</option>
+              <option value="shutdown" data-i18n="settings.shutdown">Shutdown</option>
             </select>
           </label>
+          <div class="settings__row settings__row--lang">
+            <span data-i18n="settings.language">Language</span>
+            <div class="lang-switch" role="group" aria-label="Language" data-i18n-aria-label="lang.ariaLabel">
+              <button class="lang-switch__btn" type="button" data-lang="zh">中文</button>
+              <button class="lang-switch__btn" type="button" data-lang="en">English</button>
+            </div>
+          </div>
         </aside>
 
         <!-- ── Panel container ── -->
@@ -126,50 +138,54 @@
                    pointers (no cursor to capture there). -->
               <div class="trackpad-tools" id="trackpad-tools">
                 <button class="trackpad-tool" id="btn-left-drag" type="button"
-                        aria-pressed="false" title="Hold the left mouse button; then drag on the trackpad (touch: hold this, drag with another finger)">
+                        aria-pressed="false" title="Hold the left mouse button; then drag on the trackpad (touch: hold this, drag with another finger)"
+                        data-i18n="trackpad.holdLeft" data-i18n-title="trackpad.holdLeftTitle">
                   Hold left
                 </button>
                 <button class="trackpad-tool trackpad-tool--lock" id="btn-lock" type="button"
-                        aria-pressed="false" title="Capture the mouse pointer for relative movement (Esc to release)">
+                        aria-pressed="false" title="Capture the mouse pointer for relative movement (Esc to release)"
+                        data-i18n="trackpad.capturePointer" data-i18n-title="trackpad.captureTitle">
                   Capture pointer
                 </button>
-                <button class="trackpad-tool" id="btn-right-click" type="button" title="Send a right click">
+                <button class="trackpad-tool" id="btn-right-click" type="button" title="Send a right click"
+                        data-i18n="trackpad.rightClick" data-i18n-title="trackpad.rightTitle">
                   Right click
                 </button>
-                <button class="trackpad-tool" id="btn-middle-click" type="button" title="Send a middle click">
+                <button class="trackpad-tool" id="btn-middle-click" type="button" title="Send a middle click"
+                        data-i18n="trackpad.middleClick" data-i18n-title="trackpad.middleTitle">
                   Middle click
                 </button>
               </div>
               <div class="trackpad" id="trackpad">
-                <span class="trackpad__hint">Swipe to move cursor</span>
+                <span class="trackpad__hint" data-i18n="trackpad.hint">Swipe to move cursor</span>
               </div>
             </div>
             <div class="ctrl-row">
-              <button class="ctrl-btn" id="btn-back" type="button" aria-label="Back">
+              <button class="ctrl-btn" id="btn-back" type="button" aria-label="Back" data-i18n-aria-label="ctrl.backAria">
                 <span class="icon-slot" data-hgi="left"></span>
               </button>
-              <button class="ctrl-btn ctrl-btn--primary" id="btn-home" type="button" aria-label="Home">
+              <button class="ctrl-btn ctrl-btn--primary" id="btn-home" type="button" aria-label="Home" data-i18n-aria-label="ctrl.homeAria">
                 <span class="icon-slot icon-slot--lg" data-hgi="home"></span>
               </button>
-              <button class="ctrl-btn" id="btn-playpause" type="button" aria-label="Play / Pause">
+              <button class="ctrl-btn" id="btn-playpause" type="button" aria-label="Play / Pause" data-i18n-aria-label="ctrl.playpauseAria">
                 <span class="icon-slot" data-hgi="pause"></span>
               </button>
             </div>
             <div class="vol-row">
-              <button class="vol-btn" id="vol-down" type="button" aria-label="Volume down">
+              <button class="vol-btn" id="vol-down" type="button" aria-label="Volume down" data-i18n-aria-label="vol.downAria">
                 <span class="icon-slot" data-hgi="volumeDown"></span>
               </button>
               <div class="vol-display">
                 <div class="vol-track" id="volume-track"><div class="vol-fill" id="volume-fill"></div></div>
                 <span class="vol-label" id="volume-value">--</span>
               </div>
-              <button class="vol-btn" id="vol-up" type="button" aria-label="Volume up">
+              <button class="vol-btn" id="vol-up" type="button" aria-label="Volume up" data-i18n-aria-label="vol.upAria">
                 <span class="icon-slot" data-hgi="volumeUp"></span>
               </button>
             </div>
             <div class="input-row">
-              <input class="input" id="kb-input" placeholder="Type here…" autocomplete="off" autocorrect="off" spellcheck="false" />
-              <button class="input-clear" id="kb-clear" type="button" aria-label="Clear">
+              <input class="input" id="kb-input" placeholder="Type here…" data-i18n-placeholder="input.placeholder" autocomplete="off" autocorrect="off" spellcheck="false" />
+              <button class="input-clear" id="kb-clear" type="button" aria-label="Clear" data-i18n-aria-label="input.clearAria">
                 <span class="icon-slot" data-hgi="cancel"></span>
               </button>
             </div>
@@ -177,7 +193,7 @@
 
           <!-- ─── Panel: Media ─── -->
           <section class="panel" id="panel-media" data-panel="media" hidden>
-            <span class="section-label">Playback</span>
+            <span class="section-label" data-i18n="media.playback">Playback</span>
             <div class="grid grid--3">
               <button class="tile" type="button" data-shortcut="seek_back">
                 <span class="icon-slot" data-hgi="replay" data-hgi-rotate="180"></span>
@@ -185,7 +201,7 @@
               </button>
               <button class="tile" type="button" data-shortcut="fullscreen">
                 <span class="icon-slot" data-hgi="fullscreen"></span>
-                <span>Fullscreen</span>
+                <span data-i18n="media.fullscreen">Fullscreen</span>
               </button>
               <button class="tile" type="button" data-shortcut="seek_forward">
                 <span class="icon-slot" data-hgi="replay"></span>
@@ -193,95 +209,92 @@
               </button>
               <button class="tile" type="button" data-shortcut="captions">
                 <span class="icon-slot" data-hgi="captions"></span>
-                <span>Captions</span>
+                <span data-i18n="media.captions">Captions</span>
               </button>
               <button class="tile" type="button" data-shortcut="speed_down">
                 <span class="tile__char">&lt;</span>
-                <span>Slower</span>
+                <span data-i18n="media.slower">Slower</span>
               </button>
               <button class="tile" type="button" data-shortcut="speed_up">
                 <span class="tile__char">&gt;</span>
-                <span>Faster</span>
+                <span data-i18n="media.faster">Faster</span>
               </button>
             </div>
-            <span class="section-label" style="margin-top:16px">Browser</span>
+            <span class="section-label" style="margin-top:16px" data-i18n="media.browser">Browser</span>
             <div class="grid grid--4">
               <button class="tile" type="button" data-shortcut="go_home">
                 <span class="icon-slot" data-hgi="home"></span>
-                <span>Home</span>
+                <span data-i18n="media.home">Home</span>
               </button>
               <button class="tile" type="button" data-shortcut="go_back">
                 <span class="icon-slot" data-hgi="left"></span>
-                <span>Back</span>
+                <span data-i18n="media.back">Back</span>
               </button>
               <button class="tile" type="button" data-shortcut="go_forward">
                 <span class="icon-slot" data-hgi="right"></span>
-                <span>Forward</span>
+                <span data-i18n="media.forward">Forward</span>
               </button>
               <button class="tile" type="button" data-shortcut="reload">
                 <span class="icon-slot" data-hgi="reload"></span>
-                <span>Reload</span>
+                <span data-i18n="media.reload">Reload</span>
               </button>
             </div>
-            <span class="section-label" style="margin-top:16px">Navigate <span class="pro-badge">PRO</span></span>
-            <div class="nav-row pro-locked">
-              <input class="input" id="url-input" placeholder="https://youtube.com" autocomplete="off" disabled />
-              <button class="nav-go" id="nav-btn" type="button" disabled>Go</button>
+            <span class="section-label" style="margin-top:16px" data-i18n="media.navigate">Navigate</span>
+            <div class="nav-row">
+              <input class="input" id="url-input" placeholder="https://youtube.com" data-i18n-placeholder="media.urlPlaceholder" autocomplete="off" />
+              <button class="nav-go" id="nav-btn" type="button" data-i18n="media.go">Go</button>
             </div>
-            <p class="pro-note">Open any site on the TV — available in LocalTV Pro</p>
           </section>
 
           <!-- ─── Panel: Input ─── -->
           <section class="panel" id="panel-input" data-panel="input" hidden>
-            <span class="section-label">Keys</span>
+            <span class="section-label" data-i18n="input.keys">Keys</span>
             <div class="grid grid--3">
-              <button class="tile tile--sm" data-key="Enter" type="button">Enter</button>
-              <button class="tile tile--sm" data-key="Backspace" type="button">Delete</button>
-              <button class="tile tile--sm" data-key="Space" type="button">Space</button>
-              <button class="tile tile--sm" data-key="Tab" type="button">Tab</button>
-              <button class="tile tile--sm" data-key="Escape" type="button">Esc</button>
-              <button class="tile tile--sm" data-key="Home" type="button">Home</button>
+              <button class="tile tile--sm" data-key="Enter" type="button" data-i18n="input.keyEnter">Enter</button>
+              <button class="tile tile--sm" data-key="Backspace" type="button" data-i18n="input.keyDelete">Delete</button>
+              <button class="tile tile--sm" data-key="Space" type="button" data-i18n="input.keySpace">Space</button>
+              <button class="tile tile--sm" data-key="Tab" type="button" data-i18n="input.keyTab">Tab</button>
+              <button class="tile tile--sm" data-key="Escape" type="button" data-i18n="input.keyEsc">Esc</button>
+              <button class="tile tile--sm" data-key="Home" type="button" data-i18n="input.keyHome">Home</button>
             </div>
 
-            <span class="section-label" style="margin-top:20px">D-Pad</span>
+            <span class="section-label" style="margin-top:20px" data-i18n="input.dpad">D-Pad</span>
             <div class="dpad">
-              <button class="dpad__btn dpad__btn--up" data-key="ArrowUp" type="button" aria-label="Up">
+              <button class="dpad__btn dpad__btn--up" data-key="ArrowUp" type="button" aria-label="Up" data-i18n-aria-label="input.upAria">
                 <span class="icon-slot" data-hgi="up"></span>
               </button>
-              <button class="dpad__btn dpad__btn--left" data-key="ArrowLeft" type="button" aria-label="Left">
+              <button class="dpad__btn dpad__btn--left" data-key="ArrowLeft" type="button" aria-label="Left" data-i18n-aria-label="input.leftAria">
                 <span class="icon-slot" data-hgi="left"></span>
               </button>
-              <button class="dpad__btn dpad__btn--ok" id="dpad-ok" type="button" aria-label="OK / Enter">OK</button>
-              <button class="dpad__btn dpad__btn--right" data-key="ArrowRight" type="button" aria-label="Right">
+              <button class="dpad__btn dpad__btn--ok" id="dpad-ok" type="button" aria-label="OK / Enter" data-i18n-aria-label="input.okAria" data-i18n="input.dpadOk">OK</button>
+              <button class="dpad__btn dpad__btn--right" data-key="ArrowRight" type="button" aria-label="Right" data-i18n-aria-label="input.rightAria">
                 <span class="icon-slot" data-hgi="right"></span>
               </button>
-              <button class="dpad__btn dpad__btn--down" data-key="ArrowDown" type="button" aria-label="Down">
+              <button class="dpad__btn dpad__btn--down" data-key="ArrowDown" type="button" aria-label="Down" data-i18n-aria-label="input.downAria">
                 <span class="icon-slot" data-hgi="down"></span>
               </button>
             </div>
-            <button class="mode-switch-btn pro-locked" id="switch-tv-mode" type="button" disabled>
-              <span>Switch to TV Mode</span>
-              <span class="pro-badge">PRO</span>
+            <button class="mode-switch-btn" id="switch-tv-mode" type="button">
+              <span id="switch-tv-mode-label">Switch to TV Mode</span>
             </button>
-            <p class="pro-note">Full-screen streaming launcher — available in LocalTV Pro</p>
           </section>
 
           <!-- ─── Panel: Monitor ─── -->
           <section class="panel" id="panel-monitor" data-panel="monitor" hidden>
             <div class="monitor-head">
               <div class="monitor-head__block">
-                <span class="section-label">Host</span>
+                <span class="section-label" data-i18n="monitor.host">Host</span>
                 <div class="monitor-host" id="monitor-host">—</div>
               </div>
               <div class="monitor-head__block monitor-head__block--right">
-                <span class="section-label">Uptime</span>
+                <span class="section-label" data-i18n="monitor.uptime">Uptime</span>
                 <div class="monitor-host" id="monitor-uptime">—</div>
               </div>
             </div>
 
             <div class="monitor-card">
               <div class="monitor-card__head">
-                <span class="monitor-card__title">CPU</span>
+                <span class="monitor-card__title" data-i18n="monitor.cpu">CPU</span>
                 <span class="monitor-card__value" id="monitor-cpu-value">—</span>
               </div>
               <canvas class="monitor-canvas" id="monitor-cpu-chart" height="64"></canvas>
@@ -290,7 +303,7 @@
 
             <div class="monitor-card">
               <div class="monitor-card__head">
-                <span class="monitor-card__title">Memory</span>
+                <span class="monitor-card__title" data-i18n="monitor.memory">Memory</span>
                 <span class="monitor-card__value" id="monitor-mem-value">—</span>
               </div>
               <div class="monitor-bar"><div class="monitor-bar__fill" id="monitor-mem-bar"></div></div>
@@ -299,7 +312,7 @@
 
             <div class="monitor-card">
               <div class="monitor-card__head">
-                <span class="monitor-card__title">Network</span>
+                <span class="monitor-card__title" data-i18n="monitor.network">Network</span>
                 <span class="monitor-card__value" id="monitor-net-value">—</span>
               </div>
               <canvas class="monitor-canvas" id="monitor-net-chart" height="64"></canvas>
@@ -307,12 +320,12 @@
 
             <div class="monitor-card">
               <div class="monitor-card__head">
-                <span class="monitor-card__title">Disks</span>
+                <span class="monitor-card__title" data-i18n="monitor.disks">Disks</span>
               </div>
               <div class="monitor-disks" id="monitor-disks"></div>
             </div>
 
-            <p class="monitor-note">Live from the LocalTV host · updates every second</p>
+            <p class="monitor-note" data-i18n="monitor.note">Live from the LocalTV host · updates every second</p>
           </section>
 
         </div>
@@ -321,19 +334,19 @@
         <nav class="tab-bar" id="tab-bar">
           <button class="tab tab--active" data-tab="remote" type="button">
             <span class="icon-slot tab__icon" data-hgi="tv"></span>
-            <span>Remote</span>
+            <span data-i18n="tab.remote">Remote</span>
           </button>
           <button class="tab" data-tab="media" type="button">
             <span class="icon-slot tab__icon" data-hgi="play"></span>
-            <span>Media</span>
+            <span data-i18n="tab.media">Media</span>
           </button>
           <button class="tab" data-tab="input" type="button">
             <span class="icon-slot tab__icon" data-hgi="keyboard"></span>
-            <span>Input</span>
+            <span data-i18n="tab.input">Input</span>
           </button>
           <button class="tab" data-tab="monitor" type="button">
             <span class="icon-slot tab__icon" data-hgi="activity"></span>
-            <span>Monitor</span>
+            <span data-i18n="tab.monitor">Monitor</span>
           </button>
         </nav>
       </div>

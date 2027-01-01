@@ -7,6 +7,7 @@ import { APP_NAME } from './constants';
  *    `webContents.executeJavaScript`),
  *  - the Stop button POSTs `/api/quit` (was a `localtv-host://quit` nav hack),
  *  - drag regions removed; CSP allows same-origin `connect-src` for polling.
+ *  - English / 中文 switch (persists in localStorage, defaults to browser language).
  */
 export function buildHostHtml(
   qrDataUrl: string,
@@ -45,6 +46,26 @@ export function buildHostHtml(
         align-items: center;
         gap: 8px;
       }
+      .lang-switch {
+        display: inline-flex;
+        gap: 2px;
+        padding: 2px;
+        border-radius: 999px;
+        background: rgba(148, 163, 184, 0.14);
+        align-self: flex-end;
+      }
+      .lang-btn {
+        border: 0;
+        background: transparent;
+        color: #94a3b8;
+        font: inherit;
+        font-size: 11px;
+        font-weight: 600;
+        padding: 4px 10px;
+        border-radius: 999px;
+        cursor: pointer;
+      }
+      .lang-btn--active { background: #3b82f6; color: #ffffff; }
       .card {
         width: 100%;
         padding: 12px 12px 10px;
@@ -121,11 +142,15 @@ export function buildHostHtml(
   </head>
   <body>
     <main>
+      <div class="lang-switch" id="lang-switch" role="group" aria-label="Language">
+        <button class="lang-btn" type="button" data-lang="zh">中文</button>
+        <button class="lang-btn" type="button" data-lang="en">English</button>
+      </div>
       <section class="card">
-        <h1>${APP_NAME} Remote</h1>
-        <p class="subtitle">Scan the QR or enter the code on your phone.</p>
+        <h1 id="heading">${APP_NAME} Remote</h1>
+        <p class="subtitle" id="subtitle">Scan the QR or enter the code on your phone.</p>
         <div class="qr-wrap">
-          <img src="${qrDataUrl}" alt="QR code" />
+          <img id="qr-img" src="${qrDataUrl}" alt="QR code" />
         </div>
         <div class="pair-code">${pairCode}</div>
         <div class="url">${controllerUrl}</div>
@@ -140,27 +165,89 @@ export function buildHostHtml(
     </main>
     <script>
       (function () {
+        var I18N = {
+          en: {
+            title: 'LocalTV Remote — Remote Control',
+            heading: 'LocalTV Remote Remote',
+            subtitle: 'Scan the QR or enter the code on your phone.',
+            qrAlt: 'QR code',
+            waiting: 'Waiting for connection…',
+            connected: function (n) { return n + ' device' + (n > 1 ? 's' : '') + ' connected'; },
+            stop: 'Stop',
+            stopping: 'Stopping…'
+          },
+          zh: {
+            title: 'LocalTV 遥控 — 遥控控制',
+            heading: 'LocalTV 遥控端',
+            subtitle: '用手机扫描二维码，或输入配对码。',
+            qrAlt: '二维码',
+            waiting: '等待连接…',
+            connected: function (n) { return n + ' 台设备已连接'; },
+            stop: '停止',
+            stopping: '正在停止…'
+          }
+        };
+        var STORAGE_KEY = 'localtv.remote.lang';
+        var lang = null;
+        try { lang = window.localStorage.getItem(STORAGE_KEY); } catch (e) { /* ignore */ }
+        if (lang !== 'zh' && lang !== 'en') {
+          lang = String(navigator.language || '').toLowerCase().indexOf('zh') === 0 ? 'zh' : 'en';
+        }
         var dot = document.getElementById('dot');
         var status = document.getElementById('status');
+        var lastDeviceCount = 0;
+
+        function t(key) { return I18N[lang][key]; }
+        function renderStatus() {
+          if (lastDeviceCount > 0) {
+            status.textContent = t('connected')(lastDeviceCount);
+            dot.className = 'dot connected';
+          } else {
+            status.textContent = t('waiting');
+            dot.className = 'dot';
+          }
+        }
+        function applyLanguage() {
+          document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+          document.title = t('title');
+          document.getElementById('heading').textContent = t('heading');
+          document.getElementById('subtitle').textContent = t('subtitle');
+          document.getElementById('qr-img').setAttribute('alt', t('qrAlt'));
+          document.getElementById('stop').textContent = t('stop');
+          var buttons = document.querySelectorAll('#lang-switch button');
+          for (var i = 0; i < buttons.length; i += 1) {
+            var active = buttons[i].getAttribute('data-lang') === lang;
+            buttons[i].className = active ? 'lang-btn lang-btn--active' : 'lang-btn';
+            buttons[i].setAttribute('aria-pressed', active ? 'true' : 'false');
+          }
+          renderStatus();
+        }
         async function poll() {
           try {
             var res = await fetch('/api/state', { cache: 'no-store' });
             var s = await res.json();
-            var n = s.clientCount | 0;
-            if (n > 0) {
-              status.textContent = n + ' device' + (n > 1 ? 's' : '') + ' connected';
-              dot.className = 'dot connected';
-            } else {
-              status.textContent = 'Waiting for connection…';
-              dot.className = 'dot';
-            }
+            lastDeviceCount = s.clientCount | 0;
+            renderStatus();
           } catch (e) { /* server gone; keep last state */ }
         }
         document.getElementById('stop').addEventListener('click', function () {
           fetch('/api/quit', { method: 'POST' }).finally(function () {
-            status.textContent = 'Stopping…';
+            status.textContent = t('stopping');
           });
         });
+        var langButtons = document.querySelectorAll('#lang-switch button');
+        for (var j = 0; j < langButtons.length; j += 1) {
+          langButtons[j].addEventListener('click', (function (button) {
+            return function () {
+              var next = button.getAttribute('data-lang');
+              if (next !== 'zh' && next !== 'en') return;
+              lang = next;
+              try { window.localStorage.setItem(STORAGE_KEY, lang); } catch (e) { /* ignore */ }
+              applyLanguage();
+            };
+          })(langButtons[j]));
+        }
+        applyLanguage();
         poll();
         setInterval(poll, 1000);
       })();

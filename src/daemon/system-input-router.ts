@@ -4,6 +4,7 @@ import type { VolumeController } from '../core/main/audio/volume-controller';
 import type { InputRouter } from '../core/main/input/input-router';
 import { isBrowserKeyShortcut, shortcutToKeyMessages } from '../core/main/input/shortcut-keys';
 import { systemShutdown, systemSleep } from '../core/main/system/power';
+import { normalizeHttpUrl, openInDefaultBrowser } from './open-url';
 
 const MOUSE_DELTA_SENSITIVITY = 1.8;
 
@@ -73,9 +74,13 @@ export class SystemInputRouter implements InputRouter {
         // Daemon is always in system mode; nothing to switch or elevate here.
         // monitor_subscribe is handled by RemoteControlServer before routing.
         return;
-      case 'navigate':
-        // No embedded browser in the daemon.
+      case 'navigate': {
+        // No embedded browser in the daemon: open http/https on the host's
+        // default browser. Other schemes (file:, javascript:, …) are rejected.
+        const url = normalizeHttpUrl(message.url);
+        if (url) openInDefaultBrowser(url);
         return;
+      }
     }
 
     if (!this.backend.available) {

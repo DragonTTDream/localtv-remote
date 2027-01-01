@@ -783,46 +783,7 @@ button, input { font: inherit; color: inherit; touch-action: manipulation; }
 }
 
 
-/* ────────────────────────────────────────
-   PRO gating (features available in LocalTV Pro)
-   ──────────────────────────────────────── */
-
-.pro-badge {
-  display: inline-block;
-  vertical-align: middle;
-  margin-left: 6px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 0.58rem;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-  color: #2a1c00;
-  background: linear-gradient(110deg, #ffd76a 0%, #ffb020 25%, #fff3cc 50%, #ffb020 75%, #ffd76a 100%);
-  background-size: 220% 100%;
-  animation: proSheen 2.6s linear infinite;
-  box-shadow: 0 0 10px rgba(255, 184, 32, 0.45);
-}
-
-@keyframes proSheen {
-  to { background-position: -220% 0; }
-}
-
-.pro-note {
-  margin: 8px 0 0;
-  font-size: 0.7rem;
-  color: var(--text-muted);
-  text-align: center;
-}
-
-.pro-locked { opacity: 0.55; }
-
-.mode-switch-btn.pro-locked {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-}
-
+/* Disabled controls (kept for transient states such as mode switching). */
 .mode-switch-btn:disabled,
 .nav-go:disabled,
 .input:disabled {
@@ -996,4 +957,140 @@ button, input { font: inherit; color: inherit; touch-action: manipulation; }
   font-size: 0.66rem;
   color: var(--text-dim);
   padding-top: 2px;
+}
+
+
+/* ────────────────────────────────────────
+   Language switch
+   ──────────────────────────────────────── */
+
+.screen--pair { position: relative; }
+
+.lang-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--glass);
+  border: 1px solid var(--glass-border);
+}
+
+.lang-switch--pair {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 1;
+}
+
+.lang-switch__btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 5px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 150ms ease, color 150ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.lang-switch__btn--active {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.settings__row--lang {
+  grid-template-columns: 1fr auto;
+}
+
+
+/* ────────────────────────────────────────
+   Desktop layout (≥900px)
+   ──────────────────────────────────────── */
+
+@media (min-width: 900px) {
+  .app {
+    max-width: 1080px;
+  }
+
+  .screen--pair .pair {
+    max-width: 380px;
+  }
+
+  .screen--remote {
+    padding: 0 28px;
+  }
+
+  .header {
+    padding: 14px 0 10px;
+  }
+
+  .panel {
+    padding: 16px 0 28px;
+  }
+
+  /* Remote: trackpad on the left, control stack on the right. */
+  #panel-remote:not([hidden]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 360px;
+    grid-template-rows: auto auto 1fr;
+    column-gap: 28px;
+    row-gap: 12px;
+    padding: 16px 0 24px;
+  }
+
+  #panel-remote .trackpad-wrap {
+    grid-column: 1;
+    grid-row: 1 / span 3;
+    min-height: 0;
+  }
+
+  #panel-remote .ctrl-row {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  #panel-remote .vol-row {
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  #panel-remote .input-row {
+    grid-column: 2;
+    grid-row: 3;
+    align-self: end;
+  }
+
+  /* Media / Input: wider multi-column grids. */
+  .grid--3 { grid-template-columns: repeat(6, 1fr); }
+  .grid--4 { grid-template-columns: repeat(4, 1fr); }
+
+  #panel-input .dpad {
+    max-width: 360px;
+  }
+
+  #panel-input .mode-switch-btn {
+    max-width: 420px;
+  }
+
+  /* Monitor: two-column cards. */
+  #panel-monitor:not([hidden]) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: start;
+    gap: 14px;
+  }
+
+  #panel-monitor .monitor-head,
+  #panel-monitor .monitor-note {
+    grid-column: 1 / -1;
+  }
+
+  .tab-bar {
+    width: 100%;
+    max-width: 640px;
+    margin: 0 auto;
+  }
 }

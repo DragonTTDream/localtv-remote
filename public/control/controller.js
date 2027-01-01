@@ -124,6 +124,284 @@ const renderHugeIcons = () => {
 
 renderHugeIcons();
 
+/* ── i18n (English / 中文) ── */
+
+const LANGUAGE_STORAGE_KEY = 'localtv.remote.lang';
+const SUPPORTED_LANGUAGES = ['en', 'zh'];
+
+const I18N = {
+  en: {
+    'app.title': 'LocalTV Remote',
+    'app.brand': 'LocalTV Remote',
+    'app.deviceName': 'LocalTV',
+    'app.description': 'Control your LocalTV from your phone — trackpad, volume, media controls, and keyboard.',
+
+    'lang.ariaLabel': 'Language',
+
+    'pair.subtitle': 'Enter the pairing code shown on your TV',
+    'pair.codeAria': 'LocalTV pairing code',
+    'pair.connect': 'Connect',
+    'pair.waiting': 'Waiting for code',
+    'pair.connecting': 'Connecting…',
+    'pair.reconnecting': 'Reconnecting…',
+    'pair.restoring': 'Restoring session…',
+    'pair.waitingSaved': 'Waiting for saved remote…',
+    'pair.connected': 'Connected',
+    'pair.pairingFailed': 'Pairing failed — check code',
+    'pair.disconnectedWaiting': 'Disconnected — waiting for remote…',
+    'pair.disconnected': 'Disconnected',
+
+    'header.muteAria': 'Toggle mute',
+    'header.settingsAria': 'Remote settings',
+    'header.powerAria': 'Power options',
+
+    'settings.title': 'Remote Settings',
+    'settings.pointerSpeed': 'Pointer speed',
+    'settings.showCursor': 'Show remote cursor',
+    'settings.powerAction': 'Power button action',
+    'settings.sleep': 'Sleep',
+    'settings.shutdown': 'Shutdown',
+    'settings.language': 'Language',
+
+    'trackpad.holdLeft': 'Hold left',
+    'trackpad.holdLeftTitle': 'Hold the left mouse button; then drag on the trackpad (touch: hold this, drag with another finger)',
+    'trackpad.capturePointer': 'Capture pointer',
+    'trackpad.captureTitle': 'Capture the mouse pointer for relative movement (Esc to release)',
+    'trackpad.rightClick': 'Right click',
+    'trackpad.rightTitle': 'Send a right click',
+    'trackpad.middleClick': 'Middle click',
+    'trackpad.middleTitle': 'Send a middle click',
+    'trackpad.hint': 'Swipe to move cursor',
+
+    'ctrl.backAria': 'Back',
+    'ctrl.homeAria': 'Home',
+    'ctrl.playpauseAria': 'Play / Pause',
+
+    'vol.downAria': 'Volume down',
+    'vol.upAria': 'Volume up',
+
+    'input.placeholder': 'Type here…',
+    'input.clearAria': 'Clear',
+    'input.keys': 'Keys',
+    'input.keyEnter': 'Enter',
+    'input.keyDelete': 'Delete',
+    'input.keySpace': 'Space',
+    'input.keyTab': 'Tab',
+    'input.keyEsc': 'Esc',
+    'input.keyHome': 'Home',
+    'input.dpad': 'D-Pad',
+    'input.upAria': 'Up',
+    'input.leftAria': 'Left',
+    'input.okAria': 'OK / Enter',
+    'input.rightAria': 'Right',
+    'input.downAria': 'Down',
+    'input.dpadOk': 'OK',
+
+    'media.playback': 'Playback',
+    'media.fullscreen': 'Fullscreen',
+    'media.captions': 'Captions',
+    'media.slower': 'Slower',
+    'media.faster': 'Faster',
+    'media.browser': 'Browser',
+    'media.home': 'Home',
+    'media.back': 'Back',
+    'media.forward': 'Forward',
+    'media.reload': 'Reload',
+    'media.navigate': 'Navigate',
+    'media.urlPlaceholder': 'https://youtube.com',
+    'media.go': 'Go',
+
+    'mode.switchToTv': 'Switch to TV Mode',
+    'mode.switchToRemote': 'Switch to Remote Mode',
+    'mode.switching': 'Switching…',
+    'mode.switchFailed': 'Switch failed',
+
+    'monitor.host': 'Host',
+    'monitor.uptime': 'Uptime',
+    'monitor.cpu': 'CPU',
+    'monitor.memory': 'Memory',
+    'monitor.network': 'Network',
+    'monitor.disks': 'Disks',
+    'monitor.note': 'Live from the LocalTV host · updates every second',
+    'monitor.noDisk': 'No disk information available',
+    'monitor.defaultHost': 'Host',
+
+    'tab.remote': 'Remote',
+    'tab.media': 'Media',
+    'tab.input': 'Input',
+    'tab.monitor': 'Monitor',
+  },
+  zh: {
+    'app.title': 'LocalTV 遥控',
+    'app.brand': 'LocalTV 遥控',
+    'app.deviceName': 'LocalTV',
+    'app.description': '用手机控制你的 LocalTV — 触控板、音量、媒体控制和键盘。',
+
+    'lang.ariaLabel': '语言',
+
+    'pair.subtitle': '输入电视上显示的配对码',
+    'pair.codeAria': 'LocalTV 配对码',
+    'pair.connect': '连接',
+    'pair.waiting': '等待输入配对码',
+    'pair.connecting': '连接中…',
+    'pair.reconnecting': '重新连接中…',
+    'pair.restoring': '正在恢复会话…',
+    'pair.waitingSaved': '等待已保存的遥控会话…',
+    'pair.connected': '已连接',
+    'pair.pairingFailed': '配对失败 — 请检查配对码',
+    'pair.disconnectedWaiting': '已断开 — 等待主机重新连接…',
+    'pair.disconnected': '已断开',
+
+    'header.muteAria': '切换静音',
+    'header.settingsAria': '遥控设置',
+    'header.powerAria': '电源选项',
+
+    'settings.title': '遥控设置',
+    'settings.pointerSpeed': '指针速度',
+    'settings.showCursor': '显示远端光标',
+    'settings.powerAction': '电源键动作',
+    'settings.sleep': '睡眠',
+    'settings.shutdown': '关机',
+    'settings.language': '语言',
+
+    'trackpad.holdLeft': '按住左键',
+    'trackpad.holdLeftTitle': '按住鼠标左键后可在触控板上拖动（触屏：按住此键，用另一根手指拖动）',
+    'trackpad.capturePointer': '捕获指针',
+    'trackpad.captureTitle': '捕获鼠标指针做相对移动（按 Esc 释放）',
+    'trackpad.rightClick': '右键',
+    'trackpad.rightTitle': '发送右键点击',
+    'trackpad.middleClick': '中键',
+    'trackpad.middleTitle': '发送中键点击',
+    'trackpad.hint': '滑动移动光标',
+
+    'ctrl.backAria': '返回',
+    'ctrl.homeAria': '主页',
+    'ctrl.playpauseAria': '播放 / 暂停',
+
+    'vol.downAria': '音量减',
+    'vol.upAria': '音量加',
+
+    'input.placeholder': '在此输入…',
+    'input.clearAria': '清空',
+    'input.keys': '按键',
+    'input.keyEnter': '回车',
+    'input.keyDelete': '删除',
+    'input.keySpace': '空格',
+    'input.keyTab': 'Tab',
+    'input.keyEsc': 'Esc',
+    'input.keyHome': 'Home',
+    'input.dpad': '方向键',
+    'input.upAria': '上',
+    'input.leftAria': '左',
+    'input.okAria': '确定 / 回车',
+    'input.rightAria': '右',
+    'input.downAria': '下',
+    'input.dpadOk': '确定',
+
+    'media.playback': '播放',
+    'media.fullscreen': '全屏',
+    'media.captions': '字幕',
+    'media.slower': '减速',
+    'media.faster': '加速',
+    'media.browser': '浏览器',
+    'media.home': '主页',
+    'media.back': '后退',
+    'media.forward': '前进',
+    'media.reload': '刷新',
+    'media.navigate': '打开网址',
+    'media.urlPlaceholder': 'https://youtube.com',
+    'media.go': '打开',
+
+    'mode.switchToTv': '切换到电视模式',
+    'mode.switchToRemote': '切换回遥控模式',
+    'mode.switching': '切换中…',
+    'mode.switchFailed': '切换失败',
+
+    'monitor.host': '主机',
+    'monitor.uptime': '运行时长',
+    'monitor.cpu': 'CPU',
+    'monitor.memory': '内存',
+    'monitor.network': '网络',
+    'monitor.disks': '磁盘',
+    'monitor.note': '实时来自 LocalTV 主机 · 每秒更新',
+    'monitor.noDisk': '暂无磁盘信息',
+    'monitor.defaultHost': '主机',
+
+    'tab.remote': '遥控',
+    'tab.media': '媒体',
+    'tab.input': '输入',
+    'tab.monitor': '监控',
+  },
+};
+
+const readStoredLanguage = () => {
+  try {
+    const value = window.localStorage.getItem(LANGUAGE_STORAGE_KEY);
+    return SUPPORTED_LANGUAGES.includes(value) ? value : null;
+  } catch {
+    return null;
+  }
+};
+
+let currentLanguage =
+  readStoredLanguage() ||
+  (String(navigator.language || '').toLowerCase().startsWith('zh') ? 'zh' : 'en');
+
+const t = (key) => {
+  const table = I18N[currentLanguage] || I18N.en;
+  if (key in table) return table[key];
+  return I18N.en[key] ?? key;
+};
+
+const applyLanguage = () => {
+  document.documentElement.lang = currentLanguage === 'zh' ? 'zh-CN' : 'en';
+  document.title = t('app.title');
+
+  const description = document.querySelector('meta[name="description"]');
+  if (description) description.setAttribute('content', t('app.description'));
+
+  document.querySelectorAll('[data-i18n]').forEach((el) => {
+    el.textContent = t(el.getAttribute('data-i18n'));
+  });
+  document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
+    el.setAttribute('placeholder', t(el.getAttribute('data-i18n-placeholder')));
+  });
+  document.querySelectorAll('[data-i18n-title]').forEach((el) => {
+    el.setAttribute('title', t(el.getAttribute('data-i18n-title')));
+  });
+  document.querySelectorAll('[data-i18n-aria-label]').forEach((el) => {
+    el.setAttribute('aria-label', t(el.getAttribute('data-i18n-aria-label')));
+  });
+  document.querySelectorAll('.lang-switch__btn').forEach((btn) => {
+    const active = btn.dataset.lang === currentLanguage;
+    btn.classList.toggle('lang-switch__btn--active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  });
+
+  renderPairStatus();
+  syncModeSwitchButton();
+  if (lastMonitorState) renderMonitorState(lastMonitorState, { record: false });
+};
+
+const setLanguage = (lang) => {
+  if (!SUPPORTED_LANGUAGES.includes(lang)) return;
+  if (lang === currentLanguage) {
+    applyLanguage();
+    return;
+  }
+  currentLanguage = lang;
+  try {
+    window.localStorage.setItem(LANGUAGE_STORAGE_KEY, lang);
+  } catch {
+    /* storage may be unavailable */
+  }
+  applyLanguage();
+};
+
+document.querySelectorAll('.lang-switch__btn').forEach((btn) => {
+  btn.addEventListener('click', () => setLanguage(btn.dataset.lang));
+});
+
 /* ── DOM refs ── */
 
 const pairScreen = document.getElementById('pair-screen');
@@ -281,10 +559,19 @@ const showRemoteScreen = () => {
   remoteScreen.hidden = false;
 };
 
-const setPairStatus = (label, state) => {
-  connLabel.textContent = label;
-  pairStatus.dataset.online = String(state === 'online');
-  pairStatus.dataset.fail = String(state === 'fail');
+let lastPairStatusKey = 'pair.waiting';
+let lastPairStatusState = 'pending';
+
+const renderPairStatus = () => {
+  connLabel.textContent = t(lastPairStatusKey);
+  pairStatus.dataset.online = String(lastPairStatusState === 'online');
+  pairStatus.dataset.fail = String(lastPairStatusState === 'fail');
+};
+
+const setPairStatus = (key, state) => {
+  lastPairStatusKey = key;
+  lastPairStatusState = state;
+  renderPairStatus();
 };
 
 /* ── Tab navigation ── */
@@ -300,8 +587,12 @@ const switchTab = (tabName) => {
 };
 
 const syncModeSwitchButton = () => {
-  // TV mode is a LocalTV Pro feature in the open-source remote. The button is
-  // permanently disabled + PRO-badged in markup; do not re-enable or relabel it.
+  if (!switchTvModeBtn) return;
+  const label = currentAppMode === 'tv' ? t('mode.switchToRemote') : t('mode.switchToTv');
+  const labelEl = document.getElementById('switch-tv-mode-label');
+  if (labelEl) labelEl.textContent = label;
+  else switchTvModeBtn.textContent = label;
+  switchTvModeBtn.removeAttribute('disabled');
 };
 
 tabBtns.forEach((btn) => {
@@ -393,6 +684,7 @@ const scheduleReconnect = () => {
 const MONITOR_HISTORY_LEN = 60;
 const monitorHistory = { cpu: [], mem: [], rx: [], tx: [] };
 let monitorSubscribed = false;
+let lastMonitorState = null;
 
 const formatBytes = (bytes) => {
   if (!Number.isFinite(bytes) || bytes < 0) return '--';
@@ -493,18 +785,20 @@ const drawMonitorChart = (canvas, seriesList, fixedMax) => {
   }
 };
 
-const renderMonitorState = (state) => {
+const renderMonitorState = (state, options = {}) => {
   if (!state || typeof state !== 'object') return;
+  const record = options.record !== false;
+  lastMonitorState = state;
 
   if (monitorHost) {
-    monitorHost.textContent = `${state.hostname || 'Host'} · ${state.platform || ''}`.trim();
+    monitorHost.textContent = `${state.hostname || t('monitor.defaultHost')} · ${state.platform || ''}`.trim();
   }
   if (monitorUptime) monitorUptime.textContent = formatUptime(state.uptimeSeconds);
 
   const cpu = state.cpu || {};
   const cpuPercent = typeof cpu.percent === 'number' ? cpu.percent : 0;
   if (monitorCpuValue) monitorCpuValue.textContent = `${cpuPercent.toFixed(1)}%`;
-  pushMonitorHistory('cpu', cpuPercent);
+  if (record) pushMonitorHistory('cpu', cpuPercent);
   drawMonitorChart(monitorCpuChart, [{ color: monitorColor('--accent'), values: monitorHistory.cpu }], 100);
 
   const mem = state.memory || {};
@@ -513,15 +807,15 @@ const renderMonitorState = (state) => {
     monitorMemValue.textContent = `${formatBytes(mem.usedBytes)} / ${formatBytes(mem.totalBytes)}`;
   }
   if (monitorMemBar) monitorMemBar.style.width = `${Math.max(0, Math.min(100, memPercent))}%`;
-  pushMonitorHistory('mem', memPercent);
+  if (record) pushMonitorHistory('mem', memPercent);
   drawMonitorChart(monitorMemChart, [{ color: monitorColor('--green'), values: monitorHistory.mem }], 100);
 
   const net = state.network || {};
   const rx = typeof net.receivedBytesPerSec === 'number' ? net.receivedBytesPerSec : 0;
   const tx = typeof net.sentBytesPerSec === 'number' ? net.sentBytesPerSec : 0;
   if (monitorNetValue) monitorNetValue.textContent = `↓ ${formatRate(rx)} · ↑ ${formatRate(tx)}`;
-  pushMonitorHistory('rx', rx);
-  pushMonitorHistory('tx', tx);
+  if (record) pushMonitorHistory('rx', rx);
+  if (record) pushMonitorHistory('tx', tx);
   drawMonitorChart(
     monitorNetChart,
     [
@@ -551,7 +845,7 @@ const renderMonitorState = (state) => {
     if (!disks.length) {
       const empty = document.createElement('p');
       empty.className = 'monitor-empty';
-      empty.textContent = 'No disk information available';
+      empty.textContent = t('monitor.noDisk');
       monitorDisks.appendChild(empty);
     }
     for (const disk of disks) {
@@ -778,7 +1072,7 @@ const connect = (isReconnect = false) => {
 
   socket = new WebSocket(`ws://${window.location.host}/ws`);
   socket.binaryType = 'arraybuffer';
-  setPairStatus(isReconnect ? 'Reconnecting…' : 'Connecting…', 'pending');
+  setPairStatus(isReconnect ? 'pair.reconnecting' : 'pair.connecting', 'pending');
   if (hasAuthenticatedOnce) {
     showRemoteScreen();
   }
@@ -801,9 +1095,9 @@ const connect = (isReconnect = false) => {
         syncModeSwitchButton();
       }
       if (sessionToken && payload.hasTrustedSession) {
-        setPairStatus('Restoring session…', 'pending');
+        setPairStatus('pair.restoring', 'pending');
       } else if (!payload.pairCodeRequired && !sessionToken) {
-        setPairStatus('Waiting for saved remote…', 'pending');
+        setPairStatus('pair.waitingSaved', 'pending');
       }
       return;
     }
@@ -826,7 +1120,7 @@ const connect = (isReconnect = false) => {
         cursorVisibility.checked = payload.remoteCursorVisible;
       }
       syncModeSwitchButton();
-      setPairStatus('Connected', 'online');
+      setPairStatus('pair.connected', 'online');
       showRemoteScreen();
       monitorSubscribed = false;
       syncMonitorSubscription();
@@ -852,7 +1146,7 @@ const connect = (isReconnect = false) => {
     if (payload.type === 'auth_error') {
       isAuthenticated = false;
       persistSessionToken('');
-      setPairStatus('Pairing failed — check code', 'fail');
+      setPairStatus('pair.pairingFailed', 'fail');
       showPairScreen();
     }
   });
@@ -863,10 +1157,10 @@ const connect = (isReconnect = false) => {
     monitorSubscribed = false;
 
     if (wasAuth || hasAuthenticatedOnce) {
-      setPairStatus('Disconnected — waiting for remote…', 'pending');
+      setPairStatus('pair.disconnectedWaiting', 'pending');
       showRemoteScreen();
     } else {
-      setPairStatus('Disconnected', 'fail');
+      setPairStatus('pair.disconnected', 'fail');
       showPairScreen();
     }
 
@@ -1138,19 +1432,29 @@ keyBtns.forEach((btn) => {
 /* ── D-Pad OK = Enter ── */
 dpadOk?.addEventListener('click', () => sendMessage({ key: 'Enter', type: 'key' }));
 switchTvModeBtn?.addEventListener('click', async () => {
+  const labelEl = document.getElementById('switch-tv-mode-label');
+  const setLabel = (text) => {
+    if (labelEl) labelEl.textContent = text;
+    else switchTvModeBtn.textContent = text;
+  };
   try {
     switchTvModeBtn.setAttribute('disabled', 'true');
-    switchTvModeBtn.textContent = 'Switching…';
-    await fetch('/api/switch-mode', { method: 'POST' });
+    setLabel(t('mode.switching'));
+    const response = await fetch('/api/switch-mode', { method: 'POST' });
+    if (!response.ok) throw new Error('switch failed');
+    const data = await response.json().catch(() => ({}));
+    if (data.mode === 'tv' || data.mode === 'remote_control') {
+      currentAppMode = data.mode;
+      syncModeSwitchButton();
+    }
   } catch {
-    switchTvModeBtn.textContent = 'Switch failed';
+    setLabel(t('mode.switchFailed'));
     setTimeout(() => {
-      if (switchTvModeBtn) {
-        switchTvModeBtn.textContent = 'Switch to TV Mode';
-        switchTvModeBtn.removeAttribute('disabled');
-      }
+      if (switchTvModeBtn) syncModeSwitchButton();
     }, 1500);
     return;
+  } finally {
+    switchTvModeBtn?.removeAttribute('disabled');
   }
 });
 
@@ -1259,7 +1563,7 @@ if (initialPairCode) {
   connect(false);
 } else if (sessionToken) {
   if (savedPairCode) pairInput.value = savedPairCode; // Fallback if session expires
-  setPairStatus('Restoring session…', 'pending');
+  setPairStatus('pair.restoring', 'pending');
   showRemoteScreen();
   connect(false);
 } else if (savedPairCode) {
@@ -1268,3 +1572,5 @@ if (initialPairCode) {
 }
 
 syncModeSwitchButton();
+
+applyLanguage();
