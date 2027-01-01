@@ -8,6 +8,7 @@ import type {
   MouseDownMessage,
   MouseMoveDeltaMessage,
   MouseMoveMessage,
+  MonitorSubscribeMessage,
   MouseUpMessage,
   NavigateMessage,
   ScrollMessage,
@@ -156,6 +157,14 @@ const parseElevationRequest = (): ElevationRequestMessage | null => {
   return { type: 'elevation_request' };
 };
 
+const parseMonitorSubscribe = (payload: Record<string, unknown>): MonitorSubscribeMessage | null => {
+  const enabled = payload.enabled;
+  if (enabled !== undefined && typeof enabled !== 'boolean') {
+    return null;
+  }
+  return { enabled: enabled ?? true, type: 'monitor_subscribe' };
+};
+
 type JsonParser = (payload: Record<string, unknown>) => ControlMessage | null;
 
 const jsonParsers = new Map<string, JsonParser>([
@@ -177,6 +186,7 @@ const jsonParsers = new Map<string, JsonParser>([
   ['cursor_visibility', parseCursorVisibility],
   ['input_mode', parseInputMode],
   ['elevation_request', parseElevationRequest],
+  ['monitor_subscribe', parseMonitorSubscribe],
 ]);
 
 export const parseControlMessage = (rawValue: string): ControlMessage | null => {

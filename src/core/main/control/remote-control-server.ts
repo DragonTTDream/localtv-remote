@@ -5,17 +5,19 @@ import { existsSync } from 'node:fs';
 import os from 'node:os';
 
 import express from 'express';
-import { WebSocketServer, type WebSocket } from 'ws';
+import { WebSocket, WebSocketServer } from 'ws';
 
 import type {
   AppMode,
   InputMode,
+  MonitorStateMessage,
   RemoteControlState,
   VolumeStateMessage,
 } from '../../shared/control';
 import { parseBinaryMessage, parseControlMessage } from '../input/message-parser';
 import { getPreferredLanAddress } from './lan';
 import type { InputRouter } from '../input/input-router';
+import { ResourceMonitor } from '../system/resource-monitor';
 
 type StateListener = (state: RemoteControlState) => void;
 
@@ -36,6 +38,7 @@ type ClientConnection = {
   authenticated: boolean;
   isAlive: boolean;
   lastActivity: number;
+  monitorSubscribed: boolean;
   permissions: SessionPermissions;
   rateLimitTokens: number;
   rateLimitLastRefill: number;
@@ -57,6 +60,7 @@ const AUTH_TIMEOUT_MS = 60_000;
 const HEARTBEAT_MS = 15_000;
 const SESSION_INACTIVITY_MS = 30 * 60_000;
 const RATE_LIMIT_MAX_PER_SEC = 500;
+const MONITOR_INTERVAL_MS = 1_000;
 
 function auditLog(event: string, detail?: Record<string, unknown>): void {
   const ts = new Date().toISOString();
@@ -91,6 +95,9 @@ export class RemoteControlServer {
   private httpServer: HttpServer | null = null;
   private wsServer: WebSocketServer | null = null;
   private heartbeatInterval: ReturnType<typeof setInterval> | null = null;
+  private monitorInterval: ReturnType<typeof setInterval> | null = null;
+  private monitorBusy = false;
+  private readonly resourceMonitor = new ResourceMonitor();
   private started = false;
   private appMode: AppMode = 'remote_control';
   private switchAppModeHandler: ((mode: AppMode) => void) | null = null;
@@ -215,6 +222,7 @@ export class RemoteControlServer {
         authenticated: false,
         isAlive: true,
         lastActivity: now,
+        monitorSubscribed: false,
         permissions: { systemModeAllowed: true },
         rateLimitTokens: RATE_LIMIT_MAX_PER_SEC,
         rateLimitLastRefill: now,
@@ -261,6 +269,7 @@ export class RemoteControlServer {
         }
 
         this.clients.delete(client);
+        this.stopMonitorIfIdle();
         this.emitState();
       });
 
@@ -321,6 +330,11 @@ export class RemoteControlServer {
     if (this.heartbeatInterval) {
       clearInterval(this.heartbeatInterval);
       this.heartbeatInterval = null;
+    }
+
+    if (this.monitorInterval) {
+      clearInterval(this.monitorInterval);
+      this.monitorInterval = null;
     }
 
     for (const client of this.clients) {
@@ -498,6 +512,11 @@ export class RemoteControlServer {
       auditLog('elevation_requested', { token: client.sessionToken });
     }
 
+    if (message.type === 'monitor_subscribe') {
+      this.setMonitorSubscription(client, message.enabled !== false);
+      return;
+    }
+
     await this.inputRouter.route(message);
 
     if (
@@ -595,6 +614,80 @@ export class RemoteControlServer {
       if (client.authenticated) {
         client.socket.send(payload);
       }
+    }
+  }
+
+  private setMonitorSubscription(client: ClientConnection, enabled: boolean): void {
+    client.monitorSubscribed = enabled;
+
+    if (!enabled) {
+      this.stopMonitorIfIdle();
+      return;
+    }
+
+    this.ensureMonitorTimer();
+    void this.pushMonitorState();
+  }
+
+  private ensureMonitorTimer(): void {
+    if (this.monitorInterval) return;
+
+    this.monitorInterval = setInterval(() => {
+      void this.pushMonitorState();
+    }, MONITOR_INTERVAL_MS);
+  }
+
+  private stopMonitorIfIdle(): void {
+    if (!this.monitorInterval) return;
+
+    for (const client of this.clients) {
+      if (client.authenticated && client.monitorSubscribed) {
+        return;
+      }
+    }
+
+    clearInterval(this.monitorInterval);
+    this.monitorInterval = null;
+  }
+
+  private async pushMonitorState(): Promise<void> {
+    let subscribers = 0;
+
+    for (const client of this.clients) {
+      if (client.authenticated && client.monitorSubscribed) {
+        subscribers += 1;
+      }
+    }
+
+    if (subscribers === 0) {
+      this.stopMonitorIfIdle();
+      return;
+    }
+
+    if (this.monitorBusy) return;
+    this.monitorBusy = true;
+
+    try {
+      const payload: MonitorStateMessage = {
+        state: await this.resourceMonitor.sample(),
+        type: 'monitor_state',
+      };
+      const serialized = JSON.stringify(payload);
+
+      for (const client of this.clients) {
+        if (
+          client.authenticated &&
+          client.monitorSubscribed &&
+          client.socket.readyState === WebSocket.OPEN
+        ) {
+          client.socket.send(serialized);
+        }
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      auditLog('monitor_sample_failed', { message });
+    } finally {
+      this.monitorBusy = false;
     }
   }
 

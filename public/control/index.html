@@ -266,6 +266,55 @@
             <p class="pro-note">Full-screen streaming launcher — available in LocalTV Pro</p>
           </section>
 
+          <!-- ─── Panel: Monitor ─── -->
+          <section class="panel" id="panel-monitor" data-panel="monitor" hidden>
+            <div class="monitor-head">
+              <div class="monitor-head__block">
+                <span class="section-label">Host</span>
+                <div class="monitor-host" id="monitor-host">—</div>
+              </div>
+              <div class="monitor-head__block monitor-head__block--right">
+                <span class="section-label">Uptime</span>
+                <div class="monitor-host" id="monitor-uptime">—</div>
+              </div>
+            </div>
+
+            <div class="monitor-card">
+              <div class="monitor-card__head">
+                <span class="monitor-card__title">CPU</span>
+                <span class="monitor-card__value" id="monitor-cpu-value">—</span>
+              </div>
+              <canvas class="monitor-canvas" id="monitor-cpu-chart" height="64"></canvas>
+              <div class="monitor-cores" id="monitor-cores"></div>
+            </div>
+
+            <div class="monitor-card">
+              <div class="monitor-card__head">
+                <span class="monitor-card__title">Memory</span>
+                <span class="monitor-card__value" id="monitor-mem-value">—</span>
+              </div>
+              <div class="monitor-bar"><div class="monitor-bar__fill" id="monitor-mem-bar"></div></div>
+              <canvas class="monitor-canvas" id="monitor-mem-chart" height="64"></canvas>
+            </div>
+
+            <div class="monitor-card">
+              <div class="monitor-card__head">
+                <span class="monitor-card__title">Network</span>
+                <span class="monitor-card__value" id="monitor-net-value">—</span>
+              </div>
+              <canvas class="monitor-canvas" id="monitor-net-chart" height="64"></canvas>
+            </div>
+
+            <div class="monitor-card">
+              <div class="monitor-card__head">
+                <span class="monitor-card__title">Disks</span>
+              </div>
+              <div class="monitor-disks" id="monitor-disks"></div>
+            </div>
+
+            <p class="monitor-note">Live from the LocalTV host · updates every second</p>
+          </section>
+
         </div>
 
         <!-- ── Tab Bar ── -->
@@ -281,6 +330,10 @@
           <button class="tab" data-tab="input" type="button">
             <span class="icon-slot tab__icon" data-hgi="keyboard"></span>
             <span>Input</span>
+          </button>
+          <button class="tab" data-tab="monitor" type="button">
+            <span class="icon-slot tab__icon" data-hgi="activity"></span>
+            <span>Monitor</span>
           </button>
         </nav>
       </div>

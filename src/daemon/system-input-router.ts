@@ -69,7 +69,9 @@ export class SystemInputRouter implements InputRouter {
         return;
       case 'input_mode':
       case 'elevation_request':
+      case 'monitor_subscribe':
         // Daemon is always in system mode; nothing to switch or elevate here.
+        // monitor_subscribe is handled by RemoteControlServer before routing.
         return;
       case 'navigate':
         // No embedded browser in the daemon.
@@ -116,6 +118,7 @@ export class SystemInputRouter implements InputRouter {
       | { type: 'cursor_visibility' }
       | { type: 'navigate' }
       | { type: 'shortcut' }
+      | { type: 'monitor_subscribe' }
     >,
   ): void {
     const backend = this.backend;

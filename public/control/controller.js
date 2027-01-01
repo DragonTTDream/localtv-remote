@@ -68,6 +68,8 @@ const VolumeUpIcon = [
   ["path", { d: "M17 12H22M19.5 14.5L19.5 9.5", stroke: "currentColor", strokeLinecap: "round", strokeWidth: "1.5", key: "1" }],
 ];
 
+const Activity01Icon = [["path", { d: "M2 12H6L9 4L15 20L18 12H22", stroke: "currentColor", strokeLinecap: "round", strokeLinejoin: "round", strokeWidth: "1.5", key: "0" }]];
+
 const createHugeIcon = (iconNodes) => {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
@@ -86,6 +88,7 @@ const createHugeIcon = (iconNodes) => {
 };
 
 const HUGE_ICONS = {
+  activity: Activity01Icon,
   cancel: Cancel01Icon,
   captions: ClosedCaptionIcon,
   down: ArrowDown01Icon,
@@ -162,6 +165,17 @@ const tabBar = document.getElementById('tab-bar');
 const shortcutBtns = Array.from(document.querySelectorAll('[data-shortcut]'));
 const keyBtns = Array.from(document.querySelectorAll('[data-key]'));
 const tabBtns = Array.from(document.querySelectorAll('.tab[data-tab]'));
+const monitorHost = document.getElementById('monitor-host');
+const monitorUptime = document.getElementById('monitor-uptime');
+const monitorCpuValue = document.getElementById('monitor-cpu-value');
+const monitorMemValue = document.getElementById('monitor-mem-value');
+const monitorMemBar = document.getElementById('monitor-mem-bar');
+const monitorNetValue = document.getElementById('monitor-net-value');
+const monitorCores = document.getElementById('monitor-cores');
+const monitorDisks = document.getElementById('monitor-disks');
+const monitorCpuChart = document.getElementById('monitor-cpu-chart');
+const monitorMemChart = document.getElementById('monitor-mem-chart');
+const monitorNetChart = document.getElementById('monitor-net-chart');
 const searchParams = new URLSearchParams(window.location.search);
 
 /* ── Constants ── */
@@ -282,6 +296,7 @@ const switchTab = (tabName) => {
     p.hidden = p.dataset.panel !== tabName;
   });
   panels.scrollTop = 0;
+  syncMonitorSubscription();
 };
 
 const syncModeSwitchButton = () => {
@@ -371,6 +386,209 @@ const scheduleReconnect = () => {
   const delay = Math.min(1000 * 2 ** reconnectAttempt, 10000);
   reconnectAttempt += 1;
   reconnectTimer = setTimeout(() => { reconnectTimer = null; connect(true); }, delay);
+};
+
+/* ── Monitor (host resources) ── */
+
+const MONITOR_HISTORY_LEN = 60;
+const monitorHistory = { cpu: [], mem: [], rx: [], tx: [] };
+let monitorSubscribed = false;
+
+const formatBytes = (bytes) => {
+  if (!Number.isFinite(bytes) || bytes < 0) return '--';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit += 1; }
+  return `${value >= 100 || unit === 0 ? Math.round(value) : value.toFixed(1)} ${units[unit]}`;
+};
+
+const formatRate = (bytesPerSec) => `${formatBytes(bytesPerSec)}/s`;
+
+const formatUptime = (seconds) => {
+  if (!Number.isFinite(seconds) || seconds < 0) return '--';
+  const total = Math.floor(seconds);
+  const days = Math.floor(total / 86400);
+  const hours = Math.floor((total % 86400) / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  if (days > 0) return `${days}d ${hours}h ${minutes}m`;
+  if (hours > 0) return `${hours}h ${minutes}m`;
+  return `${minutes}m`;
+};
+
+const monitorColor = (name) => {
+  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  return value || '#0a84ff';
+};
+
+const pushMonitorHistory = (key, value) => {
+  const list = monitorHistory[key];
+  list.push(value);
+  if (list.length > MONITOR_HISTORY_LEN) list.shift();
+};
+
+const resetMonitorHistory = () => {
+  monitorHistory.cpu.length = 0;
+  monitorHistory.mem.length = 0;
+  monitorHistory.rx.length = 0;
+  monitorHistory.tx.length = 0;
+  if (monitorCores) monitorCores.textContent = '';
+};
+
+const drawMonitorChart = (canvas, seriesList, fixedMax) => {
+  if (!canvas) return;
+  const dpr = window.devicePixelRatio || 1;
+  const width = canvas.clientWidth || 300;
+  const height = canvas.clientHeight || 64;
+  const pixelWidth = Math.round(width * dpr);
+  const pixelHeight = Math.round(height * dpr);
+  if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+    canvas.width = pixelWidth;
+    canvas.height = pixelHeight;
+  }
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+
+  let max = fixedMax || 0;
+  if (!fixedMax) {
+    for (const series of seriesList) {
+      for (const value of series.values) if (value > max) max = value;
+    }
+    max = Math.max(max, 1);
+  }
+
+  const pad = 4;
+  const plotWidth = width - pad * 2;
+  const plotHeight = height - pad * 2;
+
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
+  ctx.lineWidth = 1;
+  for (let i = 1; i <= 2; i += 1) {
+    const y = pad + plotHeight * (i / 3);
+    ctx.beginPath();
+    ctx.moveTo(pad, y);
+    ctx.lineTo(width - pad, y);
+    ctx.stroke();
+  }
+
+  for (const series of seriesList) {
+    const values = series.values;
+    if (values.length < 2) continue;
+    const step = plotWidth / (MONITOR_HISTORY_LEN - 1);
+    const offset = MONITOR_HISTORY_LEN - values.length;
+    ctx.strokeStyle = series.color;
+    ctx.lineWidth = 2;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    values.forEach((value, index) => {
+      const x = pad + (offset + index) * step;
+      const y = pad + plotHeight - Math.min(1, Math.max(0, value / max)) * plotHeight;
+      if (index === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+  }
+};
+
+const renderMonitorState = (state) => {
+  if (!state || typeof state !== 'object') return;
+
+  if (monitorHost) {
+    monitorHost.textContent = `${state.hostname || 'Host'} · ${state.platform || ''}`.trim();
+  }
+  if (monitorUptime) monitorUptime.textContent = formatUptime(state.uptimeSeconds);
+
+  const cpu = state.cpu || {};
+  const cpuPercent = typeof cpu.percent === 'number' ? cpu.percent : 0;
+  if (monitorCpuValue) monitorCpuValue.textContent = `${cpuPercent.toFixed(1)}%`;
+  pushMonitorHistory('cpu', cpuPercent);
+  drawMonitorChart(monitorCpuChart, [{ color: monitorColor('--accent'), values: monitorHistory.cpu }], 100);
+
+  const mem = state.memory || {};
+  const memPercent = typeof mem.percent === 'number' ? mem.percent : 0;
+  if (monitorMemValue) {
+    monitorMemValue.textContent = `${formatBytes(mem.usedBytes)} / ${formatBytes(mem.totalBytes)}`;
+  }
+  if (monitorMemBar) monitorMemBar.style.width = `${Math.max(0, Math.min(100, memPercent))}%`;
+  pushMonitorHistory('mem', memPercent);
+  drawMonitorChart(monitorMemChart, [{ color: monitorColor('--green'), values: monitorHistory.mem }], 100);
+
+  const net = state.network || {};
+  const rx = typeof net.receivedBytesPerSec === 'number' ? net.receivedBytesPerSec : 0;
+  const tx = typeof net.sentBytesPerSec === 'number' ? net.sentBytesPerSec : 0;
+  if (monitorNetValue) monitorNetValue.textContent = `↓ ${formatRate(rx)} · ↑ ${formatRate(tx)}`;
+  pushMonitorHistory('rx', rx);
+  pushMonitorHistory('tx', tx);
+  drawMonitorChart(
+    monitorNetChart,
+    [
+      { color: monitorColor('--accent'), values: monitorHistory.rx },
+      { color: '#bf5af2', values: monitorHistory.tx },
+    ],
+    0,
+  );
+
+  if (monitorCores) {
+    monitorCores.textContent = '';
+    const perCore = Array.isArray(cpu.perCorePercent) ? cpu.perCorePercent : [];
+    perCore.forEach((percent) => {
+      const bar = document.createElement('div');
+      bar.className = 'monitor-core';
+      const fill = document.createElement('div');
+      fill.className = 'monitor-core__fill';
+      fill.style.height = `${Math.max(2, Math.min(100, Number(percent) || 0))}%`;
+      bar.appendChild(fill);
+      monitorCores.appendChild(bar);
+    });
+  }
+
+  if (monitorDisks) {
+    monitorDisks.textContent = '';
+    const disks = Array.isArray(state.disks) ? state.disks : [];
+    if (!disks.length) {
+      const empty = document.createElement('p');
+      empty.className = 'monitor-empty';
+      empty.textContent = 'No disk information available';
+      monitorDisks.appendChild(empty);
+    }
+    for (const disk of disks) {
+      const percent = disk.totalBytes > 0 ? (disk.usedBytes / disk.totalBytes) * 100 : 0;
+      const row = document.createElement('div');
+      row.className = 'monitor-disk';
+      const head = document.createElement('div');
+      head.className = 'monitor-disk__head';
+      const name = document.createElement('span');
+      name.textContent = String(disk.name || 'Disk');
+      const usage = document.createElement('span');
+      usage.textContent = `${formatBytes(disk.usedBytes)} / ${formatBytes(disk.totalBytes)} (${percent.toFixed(0)}%)`;
+      head.appendChild(name);
+      head.appendChild(usage);
+      const bar = document.createElement('div');
+      bar.className = 'monitor-bar';
+      const fill = document.createElement('div');
+      fill.className = 'monitor-bar__fill';
+      fill.style.width = `${Math.max(0, Math.min(100, percent))}%`;
+      bar.appendChild(fill);
+      row.appendChild(head);
+      row.appendChild(bar);
+      monitorDisks.appendChild(row);
+    }
+  }
+};
+
+const syncMonitorSubscription = () => {
+  const shouldSubscribe = activeTab === 'monitor' && isAuthenticated;
+  if (shouldSubscribe === monitorSubscribed) return;
+  monitorSubscribed = shouldSubscribe;
+  if (shouldSubscribe) {
+    resetMonitorHistory();
+    sendMessage({ enabled: true, type: 'monitor_subscribe' });
+  } else {
+    sendMessage({ enabled: false, type: 'monitor_subscribe' });
+  }
 };
 
 const distancePx = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -610,11 +828,18 @@ const connect = (isReconnect = false) => {
       syncModeSwitchButton();
       setPairStatus('Connected', 'online');
       showRemoteScreen();
+      monitorSubscribed = false;
+      syncMonitorSubscription();
       return;
     }
 
     if (payload.type === 'volume_state') {
       syncVolumeState(payload.state);
+      return;
+    }
+
+    if (payload.type === 'monitor_state' && payload.state) {
+      renderMonitorState(payload.state);
       return;
     }
 
@@ -635,6 +860,7 @@ const connect = (isReconnect = false) => {
   socket.addEventListener('close', () => {
     const wasAuth = isAuthenticated;
     isAuthenticated = false;
+    monitorSubscribed = false;
 
     if (wasAuth || hasAuthenticatedOnce) {
       setPairStatus('Disconnected — waiting for remote…', 'pending');

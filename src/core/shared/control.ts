@@ -31,6 +31,46 @@ export type VolumeStateMessage = {
   type: 'volume_state';
 };
 
+export type MonitorDisk = {
+  name: string;
+  totalBytes: number;
+  freeBytes: number;
+  usedBytes: number;
+};
+
+export type MonitorSnapshot = {
+  cpu: {
+    cores: number;
+    perCorePercent: number[];
+    percent: number;
+  };
+  disks: MonitorDisk[];
+  hostname: string;
+  memory: {
+    freeBytes: number;
+    percent: number;
+    totalBytes: number;
+    usedBytes: number;
+  };
+  network: {
+    receivedBytesPerSec: number;
+    sentBytesPerSec: number;
+  };
+  platform: string;
+  timestamp: number;
+  uptimeSeconds: number;
+};
+
+export type MonitorStateMessage = {
+  state: MonitorSnapshot;
+  type: 'monitor_state';
+};
+
+export type MonitorSubscribeMessage = {
+  enabled?: boolean;
+  type: 'monitor_subscribe';
+};
+
 export type AuthMessage = {
   pairCode?: string;
   sessionToken?: string;
@@ -169,7 +209,8 @@ export type ControlMessage =
   | VolumeAdjustMessage
   | VolumeMuteToggleMessage
   | InputModeMessage
-  | ElevationRequestMessage;
+  | ElevationRequestMessage
+  | MonitorSubscribeMessage;
 
 export const BINARY_TAG = {
   MOUSE_MOVE_DELTA: 0x01,
