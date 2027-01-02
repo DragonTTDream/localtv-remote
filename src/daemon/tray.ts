@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
 import { nativeRequire } from '../core/main/native-require';
@@ -8,9 +9,66 @@ export type TrayHandlers = {
   onQuit: () => void;
   startupEnabled: boolean;
   iconIcoPath: string;
+  pairCode: string;
 };
 
 export type TrayHandle = { kill: () => void } | null;
+
+type TrayItem = {
+  title: string;
+  tooltip: string;
+  checked: boolean;
+  enabled: boolean;
+};
+
+export type TrayMenuItems = {
+  showItem: TrayItem;
+  pairItem: TrayItem;
+  startupItem: TrayItem;
+  quitItem: TrayItem;
+};
+
+/**
+ * Build the tray menu items. Pure so the pairing-code entry can be checked
+ * without spawning the native tray helper. The pairing code is derived from
+ * the machine identity and stays stable across restarts, so embedding it in
+ * the menu title at startup is safe.
+ */
+export const buildTrayItems = (
+  handlers: Pick<TrayHandlers, 'startupEnabled' | 'pairCode'>,
+): TrayMenuItems => ({
+  showItem: { title: 'Show pairing screen', tooltip: '', checked: false, enabled: true },
+  pairItem: {
+    title: `Pairing code: ${handlers.pairCode}`,
+    tooltip: 'Click to copy the pairing code',
+    checked: false,
+    enabled: true,
+  },
+  startupItem: {
+    title: 'Start on login',
+    tooltip: '',
+    checked: handlers.startupEnabled,
+    enabled: true,
+  },
+  quitItem: { title: 'Quit', tooltip: '', checked: false, enabled: true },
+});
+
+/** Best-effort clipboard copy; the tray menu must still work if it fails. */
+const copyToClipboard = (text: string): void => {
+  if (process.platform !== 'win32') return;
+  try {
+    const child = spawn('clip.exe', [], {
+      stdio: ['pipe', 'ignore', 'ignore'],
+      windowsHide: true,
+    });
+    child.on('error', () => {
+      /* clipboard is best-effort */
+    });
+    child.stdin?.end(text, 'utf8');
+  } catch {
+    /* clipboard is best-effort */
+  }
+};
 
 /**
  * Best-effort system tray via `systray2` (spawns a tiny helper binary; no
@@ -30,14 +88,7 @@ export async function startTray(handlers: TrayHandlers): Promise<TrayHandle> {
       /* icon optional */
     }
 
-    const showItem = { title: 'Show pairing screen', tooltip: '', checked: false, enabled: true };
-    const startupItem = {
-      title: 'Start on login',
-      tooltip: '',
-      checked: handlers.startupEnabled,
-      enabled: true,
-    };
-    const quitItem = { title: 'Quit', tooltip: '', checked: false, enabled: true };
+    const { showItem, pairItem, startupItem, quitItem } = buildTrayItems(handlers);
 
     const systray = new SysTray({
       menu: {
@@ -45,7 +96,7 @@ export async function startTray(handlers: TrayHandlers): Promise<TrayHandle> {
         isTemplateIcon: false,
         title: 'LocalTV Remote',
         tooltip: 'LocalTV Remote',
-        items: [showItem, startupItem, SysTray.separator ?? { title: '<SEPARATOR>' }, quitItem],
+        items: [showItem, pairItem, startupItem, SysTray.separator ?? { title: '<SEPARATOR>' }, quitItem],
       },
       debug: false,
       copyDir: true,
@@ -55,6 +106,8 @@ export async function startTray(handlers: TrayHandlers): Promise<TrayHandle> {
       const title = action?.item?.title;
       if (title === showItem.title) {
         handlers.onShow();
+      } else if (title === pairItem.title) {
+        copyToClipboard(handlers.pairCode);
       } else if (title === startupItem.title) {
         const next = !startupItem.checked;
         const applied = await handlers.onToggleStartup(next);

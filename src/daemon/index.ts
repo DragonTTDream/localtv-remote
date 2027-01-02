@@ -178,6 +178,7 @@ async function runDaemon(): Promise<void> {
     onQuit: quit,
     startupEnabled: await getStartupEnabled(),
     iconIcoPath: resolveIconIco(),
+    pairCode: state.pairCode,
   });
 
   process.on('SIGINT', quit);
