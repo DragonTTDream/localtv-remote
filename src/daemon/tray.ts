@@ -19,6 +19,8 @@ type TrayItem = {
   tooltip: string;
   checked: boolean;
   enabled: boolean;
+  /** Invoked from `systray.onClick` when this item is clicked. */
+  click?: (action?: unknown) => void | Promise<void>;
 };
 
 export type TrayMenuItems = {
@@ -33,6 +35,9 @@ export type TrayMenuItems = {
  * without spawning the native tray helper. The pairing code is derived from
  * the machine identity and stays stable across restarts, so embedding it in
  * the menu title at startup is safe.
+ *
+ * Tray labels are English-only (systray2 has no locale support); the web UI
+ * language toggle does not affect the tray menu.
  */
 export const buildTrayItems = (
   handlers: Pick<TrayHandlers, 'startupEnabled' | 'pairCode'>,
@@ -78,8 +83,12 @@ const copyToClipboard = (text: string): void => {
  */
 export async function startTray(handlers: TrayHandlers): Promise<TrayHandle> {
   try {
-    const mod: any = nativeRequire('systray2');
-    const SysTray = mod.default ?? mod;
+    const mod = nativeRequire('systray2') as unknown as {
+      default?: typeof import('systray2').default;
+    };
+    // systray2's CJS build exports `exports.default = SysTray`; keep the bare
+    // module as a fallback for builds that export the class directly.
+    const SysTray = mod.default ?? (mod as unknown as typeof import('systray2').default);
 
     let iconBase64 = '';
     try {
@@ -89,6 +98,24 @@ export async function startTray(handlers: TrayHandlers): Promise<TrayHandle> {
     }
 
     const { showItem, pairItem, startupItem, quitItem } = buildTrayItems(handlers);
+
+    // Click dispatch binds to the item objects themselves (via the `click`
+    // callback below), not to titles: systray2 echoes back the clicked item by
+    // its internal id and merges it onto the config item, so a title-based
+    // match breaks as soon as a label changes (e.g. after a startup toggle).
+    showItem.click = () => handlers.onShow();
+    pairItem.click = () => copyToClipboard(handlers.pairCode);
+    startupItem.click = async (action?: unknown) => {
+      const next = !startupItem.checked;
+      const applied = await handlers.onToggleStartup(next);
+      startupItem.checked = applied;
+      systray.sendAction({
+        type: 'update-item',
+        item: startupItem,
+        seq_id: (action as { seq_id?: number } | undefined)?.seq_id,
+      });
+    };
+    quitItem.click = () => handlers.onQuit();
 
     const systray = new SysTray({
       menu: {
@@ -102,7 +129,13 @@ export async function startTray(handlers: TrayHandlers): Promise<TrayHandle> {
       copyDir: true,
     });
 
-    systray.onClick(async (action: any) => {
+    systray.onClick(async (action: import('systray2').ClickEvent) => {
+      const item = action?.item as TrayItem | undefined;
+      if (item && typeof item.click === 'function') {
+        await item.click(action);
+        return;
+      }
+      // Fallback for items without a bound click callback.
       const title = action?.item?.title;
       if (title === showItem.title) {
         handlers.onShow();

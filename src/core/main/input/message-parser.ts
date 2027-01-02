@@ -14,6 +14,7 @@ import type {
   ScrollMessage,
   ShortcutAction,
   ShortcutMessage,
+  SwitchModeMessage,
   SystemShutdownMessage,
   SystemSleepMessage,
   TextMessage,
@@ -77,7 +78,7 @@ const parseScroll = (payload: Record<string, unknown>): ScrollMessage | null => 
   if (typeof payload.deltaY !== 'number' || !Number.isFinite(payload.deltaY)) {
     return null;
   }
-  return { deltaY: payload.deltaY, type: 'scroll' };
+  return { deltaY: Math.max(-5, Math.min(5, payload.deltaY)), type: 'scroll' };
 };
 
 const parseKey = (payload: Record<string, unknown>): KeyMessage | null => {
@@ -165,6 +166,8 @@ const parseMonitorSubscribe = (payload: Record<string, unknown>): MonitorSubscri
   return { enabled: enabled ?? true, type: 'monitor_subscribe' };
 };
 
+const parseSwitchMode = (): SwitchModeMessage | null => ({ type: 'switch_mode' });
+
 type JsonParser = (payload: Record<string, unknown>) => ControlMessage | null;
 
 const jsonParsers = new Map<string, JsonParser>([
@@ -187,6 +190,7 @@ const jsonParsers = new Map<string, JsonParser>([
   ['input_mode', parseInputMode],
   ['elevation_request', parseElevationRequest],
   ['monitor_subscribe', parseMonitorSubscribe],
+  ['switch_mode', parseSwitchMode],
 ]);
 
 export const parseControlMessage = (rawValue: string): ControlMessage | null => {
@@ -268,7 +272,7 @@ export const parseBinaryMessage = (data: Buffer): Exclude<ControlMessage, { type
       if (data.length < 5) return null;
       const deltaY = data.readFloatLE(1);
       if (!Number.isFinite(deltaY)) return null;
-      return { type: 'scroll', deltaY };
+      return { type: 'scroll', deltaY: Math.max(-5, Math.min(5, deltaY)) };
     }
     case BINARY_TAG.CLICK: {
       if (data.length < 10) return null;

@@ -1,10 +1,12 @@
 /* ═══════════════════════════════════════════════════════════════
    LocalTV Remote — Service Worker
-   Cache-first for static assets, network-only for WS & API.
+   App shell (HTML / JS / CSS) = network-first with cache fallback;
+   icons = cache-first with background refresh.
+   WS & API stay network-only.
    Bump CACHE_VERSION to invalidate all cached assets.
    ═══════════════════════════════════════════════════════════════ */
 
-const CACHE_VERSION = 'localtv-remote-v4-desktop.1';
+const CACHE_VERSION = 'localtv-remote-v5-desktop.1';
 
 /**
  * Static assets to pre-cache on install.
@@ -49,13 +51,27 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
-/* ── Fetch: cache-first for static, network-only for API/WS ── */
+/* ── Fetch: network-first for app shell, cache-first for icons ── */
+
+/** App-shell files served network-first so an updated build shows up on reload. */
+const APP_SHELL_PATHS = ['/', '/index.html', '/controller.js', '/controller.css', '/manifest.json'];
+
+/** Try the network; on success update the cache, on failure fall back to cache. */
+function networkFirst(request) {
+  return fetch(request).then((response) => {
+    if (response && response.ok) {
+      const clone = response.clone();
+      caches.open(CACHE_VERSION).then((cache) => cache.put(request, clone));
+    }
+    return response;
+  }).catch(() => caches.match(request).then((cached) => cached || Response.error()));
+}
 
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   const url = new URL(request.url);
 
-  // Skip non-GET requests (POST /api/switch-mode, etc.)
+  // Skip non-GET requests
   if (request.method !== 'GET') return;
 
   // Skip WebSocket upgrade requests
@@ -67,7 +83,13 @@ self.addEventListener('fetch', (event) => {
   // Skip cross-origin requests (Google Fonts, etc.) — let them go to network
   if (url.origin !== self.location.origin) return;
 
-  // Cache-first strategy for same-origin static assets
+  // App shell (HTML / JS / CSS): network-first with cache fallback
+  if (APP_SHELL_PATHS.includes(url.pathname)) {
+    event.respondWith(networkFirst(request));
+    return;
+  }
+
+  // Cache-first strategy for the remaining same-origin static assets (icons)
   event.respondWith(
     caches.match(request).then((cached) => {
       if (cached) {

@@ -71,6 +71,8 @@ export type MonitorSubscribeMessage = {
   type: 'monitor_subscribe';
 };
 
+export type SwitchModeMessage = { type: 'switch_mode' };
+
 export type AuthMessage = {
   pairCode?: string;
   sessionToken?: string;
@@ -110,6 +112,7 @@ export type ClickMessage = {
   y: number;
 };
 
+/** deltaY in wheel notches (1 notch ≈ 120 wheel units); clamped to ±5 per frame. */
 export type ScrollMessage = {
   deltaY: number;
   type: 'scroll';
@@ -210,8 +213,13 @@ export type ControlMessage =
   | VolumeMuteToggleMessage
   | InputModeMessage
   | ElevationRequestMessage
-  | MonitorSubscribeMessage;
+  | MonitorSubscribeMessage
+  | SwitchModeMessage;
 
+/** Pointer-delta baseline multiplier shared between daemon and controller. */
+export const MOUSE_DELTA_SENSITIVITY = 1.8;
+
+// Mirrored in public/control/controller.js — scripts/check-frontend-constants.mjs enforces parity.
 export const BINARY_TAG = {
   MOUSE_MOVE_DELTA: 0x01,
   MOUSE_MOVE: 0x02,

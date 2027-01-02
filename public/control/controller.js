@@ -208,6 +208,7 @@ const I18N = {
     'media.forward': 'Forward',
     'media.reload': 'Reload',
     'media.navigate': 'Navigate',
+    'media.navigateConfirm': 'Open this URL on the host?\n{url}',
     'media.urlPlaceholder': 'https://youtube.com',
     'media.go': 'Go',
 
@@ -309,6 +310,7 @@ const I18N = {
     'media.forward': '前进',
     'media.reload': '刷新',
     'media.navigate': '打开网址',
+    'media.navigateConfirm': '在主机上打开这个网址？\n{url}',
     'media.urlPlaceholder': 'https://youtube.com',
     'media.go': '打开',
 
@@ -463,6 +465,9 @@ const TAP_TIME_MS = 320;
 const TAP_MOVE_PX = 14;
 const TWO_FINGER_TAP_TIME_MS = 380;
 const VOLUME_STEP = 3;
+// Debounce rapid volume changes (slider drag / key hold).
+const VOLUME_SEND_DEBOUNCE_MS = 120;
+const VOLUME_REPEAT_INTERVAL_MS = 150;
 const SESSION_TOKEN_STORAGE_KEY = 'localtv.remote.sessionToken';
 const LAST_PAIR_CODE_STORAGE_KEY = 'localtv.remote.lastPairCode';
 
@@ -686,6 +691,13 @@ const monitorHistory = { cpu: [], mem: [], rx: [], tx: [] };
 let monitorSubscribed = false;
 let lastMonitorState = null;
 
+/* Incremental-render caches: reuse the per-core / per-disk DOM nodes across
+   the once-per-second monitor pushes instead of rebuilding them every time. */
+let monitorCoreFills = []; // 每核的 .monitor-core__fill 元素
+const monitorDiskRows = new Map(); // name -> { usageEl, fillEl }
+let monitorDiskLayoutKey = '';
+let monitorDiskEmptyEl = null;
+
 const formatBytes = (bytes) => {
   if (!Number.isFinite(bytes) || bytes < 0) return '--';
   const units = ['B', 'KB', 'MB', 'GB', 'TB'];
@@ -826,49 +838,73 @@ const renderMonitorState = (state, options = {}) => {
   );
 
   if (monitorCores) {
-    monitorCores.textContent = '';
     const perCore = Array.isArray(cpu.perCorePercent) ? cpu.perCorePercent : [];
-    perCore.forEach((percent) => {
-      const bar = document.createElement('div');
-      bar.className = 'monitor-core';
-      const fill = document.createElement('div');
-      fill.className = 'monitor-core__fill';
-      fill.style.height = `${Math.max(2, Math.min(100, Number(percent) || 0))}%`;
-      bar.appendChild(fill);
-      monitorCores.appendChild(bar);
-    });
+    // Rebuild the core grid only when the core count changed; otherwise just
+    // update each bar's height in place.
+    if (monitorCoreFills.length !== perCore.length) {
+      monitorCores.textContent = '';
+      monitorCoreFills = [];
+      for (let i = 0; i < perCore.length; i += 1) {
+        const bar = document.createElement('div');
+        bar.className = 'monitor-core';
+        const fill = document.createElement('div');
+        fill.className = 'monitor-core__fill';
+        bar.appendChild(fill);
+        monitorCores.appendChild(bar);
+        monitorCoreFills.push(fill);
+      }
+    }
+    for (let i = 0; i < monitorCoreFills.length; i += 1) {
+      monitorCoreFills[i].style.height = `${Math.max(2, Math.min(100, Number(perCore[i]) || 0))}%`;
+    }
   }
 
   if (monitorDisks) {
-    monitorDisks.textContent = '';
     const disks = Array.isArray(state.disks) ? state.disks : [];
-    if (!disks.length) {
-      const empty = document.createElement('p');
-      empty.className = 'monitor-empty';
-      empty.textContent = t('monitor.noDisk');
-      monitorDisks.appendChild(empty);
+    const layoutKey = disks.map((d) => String(d.name || 'Disk')).join('|');
+    if (layoutKey !== monitorDiskLayoutKey) {
+      // Disk layout changed — rebuild rows once, cache the updatable nodes.
+      monitorDisks.textContent = '';
+      monitorDiskRows.clear();
+      monitorDiskEmptyEl = null;
+      monitorDiskLayoutKey = layoutKey;
+      if (!disks.length) {
+        const empty = document.createElement('p');
+        empty.className = 'monitor-empty';
+        empty.textContent = t('monitor.noDisk');
+        monitorDisks.appendChild(empty);
+        monitorDiskEmptyEl = empty;
+      }
+      for (const disk of disks) {
+        const row = document.createElement('div');
+        row.className = 'monitor-disk';
+        const head = document.createElement('div');
+        head.className = 'monitor-disk__head';
+        const name = document.createElement('span');
+        name.textContent = String(disk.name || 'Disk');
+        const usage = document.createElement('span');
+        const bar = document.createElement('div');
+        bar.className = 'monitor-bar';
+        const fill = document.createElement('div');
+        fill.className = 'monitor-bar__fill';
+        bar.appendChild(fill);
+        head.appendChild(name);
+        head.appendChild(usage);
+        row.appendChild(head);
+        row.appendChild(bar);
+        monitorDisks.appendChild(row);
+        monitorDiskRows.set(String(disk.name || 'Disk'), { usageEl: usage, fillEl: fill });
+      }
+    } else if (monitorDiskEmptyEl) {
+      // Still the empty state: refresh its label so language switches apply.
+      monitorDiskEmptyEl.textContent = t('monitor.noDisk');
     }
     for (const disk of disks) {
       const percent = disk.totalBytes > 0 ? (disk.usedBytes / disk.totalBytes) * 100 : 0;
-      const row = document.createElement('div');
-      row.className = 'monitor-disk';
-      const head = document.createElement('div');
-      head.className = 'monitor-disk__head';
-      const name = document.createElement('span');
-      name.textContent = String(disk.name || 'Disk');
-      const usage = document.createElement('span');
-      usage.textContent = `${formatBytes(disk.usedBytes)} / ${formatBytes(disk.totalBytes)} (${percent.toFixed(0)}%)`;
-      head.appendChild(name);
-      head.appendChild(usage);
-      const bar = document.createElement('div');
-      bar.className = 'monitor-bar';
-      const fill = document.createElement('div');
-      fill.className = 'monitor-bar__fill';
-      fill.style.width = `${Math.max(0, Math.min(100, percent))}%`;
-      bar.appendChild(fill);
-      row.appendChild(head);
-      row.appendChild(bar);
-      monitorDisks.appendChild(row);
+      const rowCache = monitorDiskRows.get(String(disk.name || 'Disk'));
+      if (!rowCache) continue;
+      rowCache.usageEl.textContent = `${formatBytes(disk.usedBytes)} / ${formatBytes(disk.totalBytes)} (${percent.toFixed(0)}%)`;
+      rowCache.fillEl.style.width = `${Math.max(0, Math.min(100, percent))}%`;
     }
   }
 };
@@ -900,15 +936,24 @@ const flushMouseDelta = () => {
 
 const queueMouseDelta = (dx, dy) => {
   if (!pendingDelta) pendingDelta = { dx: 0, dy: 0 };
-  pendingDelta.dx += dx;
-  pendingDelta.dy += dy;
+  pendingDelta.dx += dx * mouseDeltaSensitivity;
+  pendingDelta.dy += dy * mouseDeltaSensitivity;
   if (!moveFrame) moveFrame = requestAnimationFrame(flushMouseDelta);
 };
+
+/* Scroll 单位统一为「滚轮格（notch）」：1 notch ≈ 120 wheel units（deltaMode=0）。
+   发送前一律换算成 notch，服务端每帧夹取 ±5（见 message-parser.ts）。 */
+const SCROLL_NOTCH_PX_WHEEL = 100;
+const SCROLL_NOTCH_PX_TOUCH = 50;
+const MAX_SCROLL_NOTCHES_PER_FRAME = 5;
+/* 触摸滚动的增益系数（原 1.5 魔法数字）。 */
+const TOUCH_SCROLL_GAIN = 1.5;
 
 const flushScroll = () => {
   scrollFrame = 0;
   if (!pendingScroll) return;
-  scrollView.setFloat32(1, pendingScroll.deltaY, true);
+  const notch = Math.max(-MAX_SCROLL_NOTCHES_PER_FRAME, Math.min(MAX_SCROLL_NOTCHES_PER_FRAME, pendingScroll.deltaY));
+  scrollView.setFloat32(1, notch, true);
   sendBinary(scrollBuffer);
   pendingScroll = null;
 };
@@ -1001,7 +1046,7 @@ const adjustVolume = (delta) => {
   currentVolume = Math.max(0, Math.min(100, currentVolume + delta));
   updateVolumeUI();
   pendingVolumeTarget = currentVolume;
-  if (!volumeSendTimer) volumeSendTimer = setTimeout(flushVolumeTarget, 120);
+  if (!volumeSendTimer) volumeSendTimer = setTimeout(flushVolumeTarget, VOLUME_SEND_DEBOUNCE_MS);
 };
 
 let volRepeatInterval = null;
@@ -1009,7 +1054,7 @@ let volRepeatInterval = null;
 const startVolumeRepeat = (delta) => {
   adjustVolume(delta);
   stopVolumeRepeat();
-  volRepeatInterval = setInterval(() => adjustVolume(delta), 150);
+  volRepeatInterval = setInterval(() => adjustVolume(delta), VOLUME_REPEAT_INTERVAL_MS);
 };
 
 const stopVolumeRepeat = () => {
@@ -1038,7 +1083,7 @@ const setVolumeFromPointer = (clientX) => {
   currentVolume = percent;
   updateVolumeUI();
   pendingVolumeTarget = percent;
-  if (!volumeSendTimer) volumeSendTimer = setTimeout(flushVolumeTarget, 120);
+  if (!volumeSendTimer) volumeSendTimer = setTimeout(flushVolumeTarget, VOLUME_SEND_DEBOUNCE_MS);
 };
 
 if (volTrack) {
@@ -1208,7 +1253,7 @@ if (trackpad) {
     if (e.touches.length === 2) {
       const [a, b] = e.touches;
       const currentY = (a.clientY + b.clientY) / 2;
-      if (lastScrollY !== null) queueScroll((lastScrollY - currentY) * 1.5);
+      if (lastScrollY !== null) queueScroll(((lastScrollY - currentY) * TOUCH_SCROLL_GAIN) / SCROLL_NOTCH_PX_TOUCH);
       lastScrollY = currentY;
     }
   });
@@ -1321,7 +1366,15 @@ if (trackpad) {
     pressAccumPx = 0;
   });
 
-  trackpad.addEventListener('wheel', (e) => { e.preventDefault(); queueScroll(e.deltaY); }, { passive: false });
+  /* wheel 事件的 deltaY 按 deltaMode 换算成 notch（滚轮格）后下发：
+     mode 0 = px（1 notch ≈ 120px，取 SCROLL_NOTCH_PX_WHEEL=100）、mode 1 = 行、mode 2 = 页。 */
+  trackpad.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    queueScroll(
+      (e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? e.deltaY * window.innerHeight : e.deltaY) /
+        SCROLL_NOTCH_PX_WHEEL,
+    );
+  }, { passive: false });
 
   /* ── Desktop: temporary mouse capture (Pointer Lock) ──
      Without pointer lock the host cursor stops as soon as the real cursor
@@ -1440,13 +1493,10 @@ switchTvModeBtn?.addEventListener('click', async () => {
   try {
     switchTvModeBtn.setAttribute('disabled', 'true');
     setLabel(t('mode.switching'));
-    const response = await fetch('/api/switch-mode', { method: 'POST' });
-    if (!response.ok) throw new Error('switch failed');
-    const data = await response.json().catch(() => ({}));
-    if (data.mode === 'tv' || data.mode === 'remote_control') {
-      currentAppMode = data.mode;
-      syncModeSwitchButton();
-    }
+    // 模式切换走已鉴权的 WS 消息 switch_mode（原 POST /api/switch-mode 已移除）。
+    // 服务器广播 app_mode_changed 时消息处理器会更新 currentAppMode 并调 syncModeSwitchButton()。
+    sendMessage({ type: 'switch_mode' });
+    setTimeout(() => syncModeSwitchButton(), 1500);
   } catch {
     setLabel(t('mode.switchFailed'));
     setTimeout(() => {
@@ -1530,15 +1580,22 @@ kbClear?.addEventListener('click', () => {
 
 /* ── URL navigation ── */
 
+/* E-2: 手机端先弹确认并回显 URL，确认后才发 navigate；服务端另有审计日志。 */
+const navigateToUrl = (url) => {
+  if (!url) return;
+  if (!confirm(t('media.navigateConfirm').replace('{url}', url))) return;
+  sendMessage({ type: 'navigate', url });
+};
+
 navBtn?.addEventListener('click', () => {
   const url = urlInput?.value?.trim();
-  if (url) sendMessage({ type: 'navigate', url });
+  navigateToUrl(url);
 });
 
 urlInput?.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') {
     const url = urlInput.value.trim();
-    if (url) sendMessage({ type: 'navigate', url });
+    navigateToUrl(url);
   }
 });
 

@@ -90,11 +90,17 @@ const readDisks = (): MonitorDisk[] => {
 };
 
 /**
- * Parse `netstat -e`. The "Bytes" row is the first line in the output that
- * carries two numeric columns (localised labels are tolerated because we only
- * rely on the numbers, not the words).
+ * Parse `netstat -e`. Prefer the "Bytes / 字节" counter row; fall back to the
+ * first line carrying two numeric columns. The fallback exists because on a
+ * non-UTF-8 console the localised label can come out as mojibake, so matching
+ * the words alone is not enough — the numbers always are.
  */
-const parseNetstatE = (output: string): NetCounters | null => {
+export const parseNetstatE = (output: string): NetCounters | null => {
+  // 1) Labelled row wins when it survives the console encoding.
+  const labelled = output.match(/^\s*(?:bytes|字节)\s+(\d+)\s+(\d+)\s*$/im);
+  if (labelled) return { received: Number(labelled[1]), sent: Number(labelled[2]) };
+
+  // 2) Fallback: first line with two trailing numbers.
   for (const line of output.split(/\r?\n/)) {
     const match = line.match(/^\s*\S.*?\s+(\d+)\s+(\d+)\s*$/);
     if (match) {
@@ -225,10 +231,17 @@ export class ResourceMonitor {
     if (previous) {
       const elapsedSec = (nowMs - previous.timestamp) / 1000;
       if (elapsedSec > 0) {
-        this.network = {
-          receivedBytesPerSec: Math.max(0, current.received - previous.received) / elapsedSec,
-          sentBytesPerSec: Math.max(0, current.sent - previous.sent) / elapsedSec,
-        };
+        const rxDelta = current.received - previous.received;
+        const txDelta = current.sent - previous.sent;
+        if (rxDelta < 0 || txDelta < 0) {
+          // Counter reset / wrap-around: keep the last known rates instead of
+          // publishing a bogus spike, but rebase the baseline on this sample.
+        } else {
+          this.network = {
+            receivedBytesPerSec: rxDelta / elapsedSec,
+            sentBytesPerSec: txDelta / elapsedSec,
+          };
+        }
       }
     }
 

@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { createServer, type Server as HttpServer } from 'node:http';
-import { createHash, randomInt } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import os from 'node:os';
 
@@ -22,6 +22,7 @@ import { ResourceMonitor } from '../system/resource-monitor';
 type StateListener = (state: RemoteControlState) => void;
 
 type SessionPermissions = {
+  powerAllowed: boolean;
   systemModeAllowed: boolean;
 };
 
@@ -42,6 +43,7 @@ type ClientConnection = {
   permissions: SessionPermissions;
   rateLimitTokens: number;
   rateLimitLastRefill: number;
+  remoteAddress: string;
   sessionToken: string | null;
   socket: WebSocket;
 };
@@ -61,6 +63,12 @@ const HEARTBEAT_MS = 15_000;
 const SESSION_INACTIVITY_MS = 30 * 60_000;
 const RATE_LIMIT_MAX_PER_SEC = 500;
 const MONITOR_INTERVAL_MS = 1_000;
+/** Session TTL: trusted sessions unseen for 30 days are pruned by the heartbeat. */
+const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+/** Per-IP pairing-failure lockout window (B-5 / A-3). */
+const AUTH_IP_LOCKOUT_MS = 5 * 60_000;
+/** Minimum spacing between power actions (shutdown/sleep) across all sessions. */
+const POWER_ACTION_COOLDOWN_MS = 60_000;
 
 function auditLog(event: string, detail?: Record<string, unknown>): void {
   const ts = new Date().toISOString();
@@ -72,6 +80,11 @@ function auditLog(event: string, detail?: Record<string, unknown>): void {
  * Derive a stable 6-digit pairing code from the machine's identity.
  * Uses hostname + username so the same PC always shows the same code,
  * eliminating the need to re-scan QR or re-enter the code after restarts.
+ *
+ * Entropy note (A-3): the 6-digit code spans 900k combinations ≈ 19.9 bits,
+ * is constant across restarts, and the server is LAN-only. Brute-force is
+ * bounded by the per-IP auth-failure lockout (B-5: 5 attempts → 5 min lock),
+ * which is the mitigation for the code's low entropy.
  */
 function derivePairCode(): string {
   const identity = `${os.hostname()}:${os.userInfo().username}`;
@@ -101,6 +114,8 @@ export class RemoteControlServer {
   private started = false;
   private appMode: AppMode = 'remote_control';
   private switchAppModeHandler: ((mode: AppMode) => void) | null = null;
+  private lastPowerActionAt = 0;
+  private readonly authFailuresByIp = new Map<string, { attempts: number; lockedUntil: number }>();
 
   constructor(inputRouter: InputRouter, options: RemoteControlServerOptions) {
     this.inputRouter = inputRouter;
@@ -167,13 +182,6 @@ export class RemoteControlServer {
       });
     });
 
-    this.app.post('/api/switch-mode', (_request, response) => {
-      const nextMode: AppMode = this.appMode === 'remote_control' ? 'tv' : 'remote_control';
-      this.setAppMode(nextMode);
-      this.switchAppModeHandler?.(nextMode);
-      response.json({ ok: true, mode: nextMode });
-    });
-
     this.registerExtraRoutes(this.app);
 
     this.httpServer = createServer(this.app);
@@ -188,6 +196,11 @@ export class RemoteControlServer {
       const origin = request.headers.origin;
       const requestHost = request.headers.host;
 
+      // Browsers always send an Origin header on WS upgrades and we require it to
+      // be same-host. Scripted / native clients may omit Origin entirely; that is
+      // an intentional allowance (Origin is not a security boundary for them).
+      // The real security boundary is: pairing code + session token + per-IP
+      // auth-failure lockout (B-5), on top of the LAN-only binding.
       if (origin && requestHost) {
         try {
           const originHost = new URL(origin).host;
@@ -206,7 +219,7 @@ export class RemoteControlServer {
       });
     });
 
-    this.wsServer.on('connection', (socket) => {
+    this.wsServer.on('connection', (socket, request) => {
       // Disable Nagle: input is a stream of tiny binary packets (9–10 bytes)
       // where latency matters far more than throughput. Without this, TCP can
       // buffer cursor/scroll events for ~40ms waiting to coalesce.
@@ -224,9 +237,10 @@ export class RemoteControlServer {
         isAlive: true,
         lastActivity: now,
         monitorSubscribed: false,
-        permissions: { systemModeAllowed: true },
+        permissions: { powerAllowed: true, systemModeAllowed: true },
         rateLimitTokens: RATE_LIMIT_MAX_PER_SEC,
         rateLimitLastRefill: now,
+        remoteAddress: request.socket.remoteAddress ?? 'unknown',
         sessionToken: null,
         socket,
       };
@@ -298,6 +312,21 @@ export class RemoteControlServer {
     this.heartbeatInterval = setInterval(() => {
       const now = Date.now();
 
+      // B-4: prune trusted sessions that have not been seen for SESSION_TTL_MS.
+      for (const [token, session] of this.trustedSessions) {
+        if (now - session.lastSeenAt > SESSION_TTL_MS) {
+          this.trustedSessions.delete(token);
+          auditLog('session_pruned', { token: session.token });
+        }
+      }
+
+      // B-5: drop expired, fully-consumed per-IP failure records.
+      for (const [ip, rec] of this.authFailuresByIp) {
+        if (rec.lockedUntil !== 0 && rec.lockedUntil < now && rec.attempts === 0) {
+          this.authFailuresByIp.delete(ip);
+        }
+      }
+
       for (const client of this.clients) {
         if (!client.authenticated) {
           continue;
@@ -339,6 +368,10 @@ export class RemoteControlServer {
     }
 
     for (const client of this.clients) {
+      if (client.authTimeout) {
+        clearTimeout(client.authTimeout);
+        client.authTimeout = null;
+      }
       client.socket.close();
     }
 
@@ -416,6 +449,10 @@ export class RemoteControlServer {
   /**
    * Hook for hosts (e.g. the daemon) to register additional Express routes
    * such as the desktop pairing page (`/host`) and `/api/quit`. Default no-op.
+   *
+   * Called after express.static is mounted; keep extra routes to specific paths
+   * (static falls through when no file matches). Do not add catch-all routes
+   * expecting to run before static.
    */
   protected registerExtraRoutes(_app: express.Express): void {
     // no-op by default
@@ -447,6 +484,27 @@ export class RemoteControlServer {
     await this.inputRouter.route(message);
   }
 
+  private recordAuthFailure(ip: string): { attempts: number; locked: boolean } {
+    let rec = this.authFailuresByIp.get(ip);
+    if (rec && rec.lockedUntil !== 0 && rec.lockedUntil <= Date.now()) {
+      // Lockout window elapsed — start a fresh counting window.
+      rec = { attempts: 0, lockedUntil: 0 };
+    }
+    if (!rec) {
+      rec = { attempts: 0, lockedUntil: 0 };
+    }
+
+    rec.attempts += 1;
+    if (rec.attempts >= MAX_AUTH_ATTEMPTS) {
+      rec.lockedUntil = Date.now() + AUTH_IP_LOCKOUT_MS;
+      rec.attempts = 0;
+      auditLog('auth_ip_locked', { ip });
+    }
+
+    this.authFailuresByIp.set(ip, rec);
+    return { attempts: rec.attempts, locked: rec.lockedUntil !== 0 };
+  }
+
   private async handleSocketMessage(client: ClientConnection, rawValue: string): Promise<void> {
     const message = parseControlMessage(rawValue);
 
@@ -456,6 +514,14 @@ export class RemoteControlServer {
     }
 
     if (!client.authenticated) {
+      // B-5: per-IP lockout — reject before counting any further attempt.
+      const ipRecord = this.authFailuresByIp.get(client.remoteAddress);
+      if (ipRecord && ipRecord.lockedUntil > Date.now()) {
+        client.socket.send(JSON.stringify({ message: 'Pairing code rejected.', type: 'auth_error' }));
+        auditLog('auth_locked_ip', { ip: client.remoteAddress });
+        return;
+      }
+
       const trustedSession =
         message.type === 'auth' && message.sessionToken
           ? this.trustedSessions.get(message.sessionToken)
@@ -468,7 +534,13 @@ export class RemoteControlServer {
 
       if (message.type !== 'auth' || message.pairCode !== this.pairCode) {
         client.authAttempts += 1;
-        auditLog('auth_failed', { attempts: client.authAttempts });
+        const ipState = this.recordAuthFailure(client.remoteAddress);
+        auditLog('auth_failed', {
+          attempts: client.authAttempts,
+          ip: client.remoteAddress,
+          ipAttempts: ipState.attempts,
+          locked: ipState.locked,
+        });
         client.socket.send(JSON.stringify({ message: 'Pairing code rejected.', type: 'auth_error' }));
 
         if (client.authAttempts >= MAX_AUTH_ATTEMPTS) {
@@ -518,6 +590,36 @@ export class RemoteControlServer {
       return;
     }
 
+    // B-3: mode switch moved from the unauthenticated POST /api/switch-mode to
+    // this authenticated WebSocket message.
+    if (message.type === 'switch_mode') {
+      const nextMode: AppMode = this.appMode === 'remote_control' ? 'tv' : 'remote_control';
+      this.setAppMode(nextMode);
+      this.switchAppModeHandler?.(nextMode);
+      return;
+    }
+
+    // B-2: power actions need the session permission bit + a server-side cooldown.
+    if (message.type === 'system_shutdown' || message.type === 'system_sleep') {
+      if (!client.permissions.powerAllowed) {
+        client.socket.send(JSON.stringify({ message: 'Power action not permitted.', type: 'error' }));
+        return;
+      }
+      const now = Date.now();
+      if (now - this.lastPowerActionAt < POWER_ACTION_COOLDOWN_MS) {
+        client.socket.send(JSON.stringify({ message: 'Power action throttled.', type: 'error' }));
+        auditLog('power_action_throttled', { action: message.type, token: client.sessionToken });
+        return;
+      }
+      this.lastPowerActionAt = now;
+      auditLog('power_action', { action: message.type, token: client.sessionToken });
+    }
+
+    // E-2: audit navigations (the phone confirms the URL in a dialog first).
+    if (message.type === 'navigate') {
+      auditLog('navigate', { token: client.sessionToken, url: message.url.slice(0, 300) });
+    }
+
     await this.inputRouter.route(message);
 
     if (
@@ -543,6 +645,8 @@ export class RemoteControlServer {
     client.sessionToken = session.token;
     client.isAlive = true;
     client.lastActivity = Date.now();
+
+    this.authFailuresByIp.delete(client.remoteAddress);
 
     session.lastSeenAt = client.lastActivity;
     this.trustedSessions.set(session.token, session);
@@ -576,8 +680,9 @@ export class RemoteControlServer {
     return {
       createdAt: now,
       lastSeenAt: now,
-      permissions: { systemModeAllowed: true },
-      token: `${now}-${randomInt(100000, 999999)}`,
+      permissions: { powerAllowed: true, systemModeAllowed: true },
+      // 128-bit random token (32 hex chars).
+      token: randomBytes(16).toString('hex'),
     };
   }
 

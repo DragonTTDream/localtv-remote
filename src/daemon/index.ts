@@ -18,6 +18,10 @@ import { APP_NAME, DEFAULT_PORT } from './constants';
 
 /** Loopback port used purely as a single-instance lock (not the control port). */
 const SINGLE_INSTANCE_LOCK_PORT = 47633;
+/** Greeting a live lock owner sends to any probe, proving "this is us". */
+const LOCK_HANDSHAKE = 'localtv-remote-lock';
+/** How many consecutive ports to try when the base port is occupied. */
+const LOCK_PORT_ATTEMPTS = 20;
 
 function isSea(): boolean {
   try {
@@ -55,8 +59,16 @@ const resolveIconIco = (): string => {
 /** WebView2 pairing window — runs in a re-invocation of this exe (`--webview`). */
 function runWebviewWindow(url: string): void {
   try {
-    const mod: any = nativeRequire('webview-nodejs');
-    const Webview = mod.Webview ?? mod.default?.Webview ?? mod.default;
+    const mod = nativeRequire('webview-nodejs') as unknown as {
+      Webview?: new (debug?: boolean, libPath?: string, target?: null) => import('webview-nodejs').Webview;
+      SizeHint?: Record<string, number>;
+      default?: {
+        Webview?: new (debug?: boolean, libPath?: string, target?: null) => import('webview-nodejs').Webview;
+        SizeHint?: Record<string, number>;
+      };
+    };
+    const Webview = mod.Webview ?? mod.default?.Webview;
+    if (!Webview) throw new Error('webview-nodejs: Webview export not found');
     const SizeHint = mod.SizeHint ?? mod.default?.SizeHint ?? {};
     const w = new Webview(false);
     w.title('LocalTV Remote');
@@ -70,12 +82,58 @@ function runWebviewWindow(url: string): void {
   }
 }
 
-/** Resolve true if we acquired the lock; false if another instance holds it. */
-function acquireSingleInstanceLock(): Promise<net.Server | null> {
+/**
+ * Single-instance lock: bind a loopback port and answer every probe with a
+ * handshake line. On EADDRINUSE we probe the port: if it greets us, another
+ * daemon owns it (exit); if not, some other program holds it, so we move to
+ * the next port (base + 1 … base + 19).
+ * Resolves the lock server on success, null when another daemon is running.
+ */
+async function acquireSingleInstanceLock(): Promise<net.Server | null> {
+  for (let i = 0; i < LOCK_PORT_ATTEMPTS; i += 1) {
+    const port = SINGLE_INSTANCE_LOCK_PORT + i;
+    try {
+      const srv = await new Promise<net.Server>((resolve, reject) => {
+        const s = net.createServer();
+        s.once('error', (err) => {
+          s.close();
+          reject(err);
+        });
+        s.listen(port, '127.0.0.1', () => resolve(s));
+      });
+      srv.on('connection', (conn) => {
+        conn.end(`${LOCK_HANDSHAKE}\n`);
+      });
+      return srv;
+    } catch (err) {
+      const code = (err as { code?: string }).code;
+      if (code === 'EADDRINUSE') {
+        // eslint-disable-next-line no-await-in-loop
+        const ours = await probeLock(port);
+        if (ours) return null; // our handshake → another daemon is running
+        continue; // foreign program on this port → try the next one
+      }
+      return null;
+    }
+  }
+  return null;
+}
+
+/** Connect to an occupied lock port and check for our handshake (≤500 ms). */
+function probeLock(port: number): Promise<boolean> {
   return new Promise((resolve) => {
-    const srv = net.createServer();
-    srv.once('error', () => resolve(null));
-    srv.listen(SINGLE_INSTANCE_LOCK_PORT, '127.0.0.1', () => resolve(srv));
+    const conn = net.connect(port, '127.0.0.1');
+    let settled = false;
+    const done = (value: boolean) => {
+      if (settled) return;
+      settled = true;
+      conn.destroy();
+      resolve(value);
+    };
+    conn.setTimeout(500, () => done(false));
+    conn.once('data', (chunk: Buffer) => done(chunk.toString('utf8').trim() === LOCK_HANDSHAKE));
+    conn.once('error', () => done(false));
+    conn.once('close', () => done(false));
   });
 }
 
@@ -156,7 +214,7 @@ async function runDaemon(): Promise<void> {
   // the blocking webview loop runs in its own process. SEA → [exe, --webview];
   // dev → [node, mainScript, --webview].
   const showPairingWindow = () => {
-    if (webviewChild && !webviewChild.killed) return;
+    if (webviewChild) return;
     const args = isSea() ? ['--webview', hostUrl] : [process.argv[1], '--webview', hostUrl];
     const child = spawn(process.execPath, args, { stdio: 'ignore', windowsHide: false });
     webviewChild = child;
@@ -164,7 +222,10 @@ async function runDaemon(): Promise<void> {
       webviewChild = null;
       if (code === 1) openInDefaultBrowser(hostUrl); // WebView2 missing → browser
     });
-    child.on('error', () => openInDefaultBrowser(hostUrl));
+    child.on('error', () => {
+      webviewChild = null;
+      openInDefaultBrowser(hostUrl);
+    });
   };
 
   // Start minimized to tray when launched at login.

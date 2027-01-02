@@ -1,12 +1,11 @@
 import type { ControlMessage, InputMode, ShortcutAction, VolumeState } from '../core/shared/control';
+import { MOUSE_DELTA_SENSITIVITY } from '../core/shared/control';
 import type { SystemInputBackend } from '../core/main/input/backends/input-backend';
 import type { VolumeController } from '../core/main/audio/volume-controller';
 import type { InputRouter } from '../core/main/input/input-router';
 import { isBrowserKeyShortcut, shortcutToKeyMessages } from '../core/main/input/shortcut-keys';
 import { systemShutdown, systemSleep } from '../core/main/system/power';
 import { normalizeHttpUrl, openInDefaultBrowser } from './open-url';
-
-const MOUSE_DELTA_SENSITIVITY = 1.8;
 
 /**
  * Headless, system-only input router for the daemon.
@@ -22,6 +21,10 @@ const MOUSE_DELTA_SENSITIVITY = 1.8;
  *  - `shortcut` actions that map to media keys (play/pause, seek, mute, …) are
  *    injected as the corresponding keystrokes; pure app-navigation shortcuts
  *    (go_home/back/forward/reload) are dropped.
+ *
+ * In the daemon, `appMode` is a frontend-facing flag: the same media keys are
+ * injected in both modes; only the controller's key-vs-shortcut message choice
+ * differs.
  */
 export class SystemInputRouter implements InputRouter {
   private cursorVisible = true;
@@ -71,8 +74,10 @@ export class SystemInputRouter implements InputRouter {
       case 'input_mode':
       case 'elevation_request':
       case 'monitor_subscribe':
+      case 'switch_mode':
         // Daemon is always in system mode; nothing to switch or elevate here.
         // monitor_subscribe is handled by RemoteControlServer before routing.
+        // switch_mode (TV/remote UI mode) is handled by RemoteControlServer before routing.
         return;
       case 'navigate': {
         // No embedded browser in the daemon: open http/https on the host's
@@ -124,6 +129,7 @@ export class SystemInputRouter implements InputRouter {
       | { type: 'navigate' }
       | { type: 'shortcut' }
       | { type: 'monitor_subscribe' }
+      | { type: 'switch_mode' }
     >,
   ): void {
     const backend = this.backend;

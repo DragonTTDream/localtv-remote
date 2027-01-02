@@ -25,6 +25,10 @@ fs.copyFileSync(path.join(root, 'assets', 'icon.ico'), path.join(appDir, 'assets
 fs.copyFileSync(path.join(root, 'LICENSE'), path.join(appDir, 'LICENSE'));
 
 // Native runtime packages + their dependency closure.
+//
+// `node-audio-volume-mixer` is intentionally NOT shipped in the payload (size);
+// the installed app always uses the PowerShell AudioHost path. Native mixer is
+// only used in dev/unpackaged runs when present.
 const copyClosure = (roots) => {
   const seen = new Set();
   const queue = [...roots];

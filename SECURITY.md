@@ -36,3 +36,16 @@ Only the latest released version receives security fixes.
 |---------|-----------|
 | 0.1.x   | ✅        |
 | < 0.1   | ❌        |
+
+## Local deployment threat model (fork notes)
+
+- **Pairing code**: a stable 6-digit value derived from `hostname:username`
+  (~19.9 bits of entropy). It is deterministic, not rotated — treat it as a
+  LAN-only secret, not a high-entropy credential.
+- **Origin checks**: non-browser WebSocket clients may omit the `Origin` header
+  by design. Protection relies on the pairing code + session token + per-IP
+  auth-failure lockout (5 failures → 5 minutes), not on Origin alone.
+- **Session tokens**: 32 hex chars (128-bit random); pruned after 30 days of
+  inactivity.
+- **Mode switching**: the unauthenticated `POST /api/switch-mode` endpoint was
+  removed — mode switching now requires an authenticated WebSocket message.

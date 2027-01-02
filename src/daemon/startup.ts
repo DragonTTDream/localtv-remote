@@ -32,8 +32,11 @@ const reg = (args: string[]): Promise<{ ok: boolean; stdout: string }> =>
 
 export const getStartupEnabled = async (): Promise<boolean> => {
   if (process.platform !== 'win32') return false;
-  const { ok } = await reg(['query', RUN_KEY, '/v', VALUE_NAME]);
-  return ok;
+  const { ok, stdout } = await reg(['query', RUN_KEY, '/v', VALUE_NAME]);
+  if (!ok) return false;
+  // `reg query` exits 0 even when the value is absent in some locales/encodings;
+  // confirm the value line ("LocalTVRemote    REG_SZ    ...") is really there.
+  return new RegExp(`^\\s*${VALUE_NAME}\\s+REG_SZ`, 'm').test(stdout);
 };
 
 export const setStartupEnabled = async (enabled: boolean): Promise<boolean> => {

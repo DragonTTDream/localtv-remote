@@ -2,6 +2,13 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 
 export type AudioState = { level: number; muted: boolean };
 
+/** Max respawn attempts after the host process dies before giving up. */
+const AUDIO_RESPAWN_MAX = 3;
+/** Base backoff for respawns: delay = BASE * 2^attempts (1s, 2s, 4s). */
+const AUDIO_RESPAWN_BASE_MS = 1000;
+/** Per-command response timeout: a wedged host resolves pending as null. */
+const AUDIO_COMMAND_TIMEOUT_MS = 2000;
+
 /**
  * One long-lived PowerShell process that talks to the Windows Core Audio
  * `IAudioEndpointVolume` COM interface. Commands come in on stdin, the
@@ -101,9 +108,16 @@ while ($true) {
 export class AudioHost {
   private child: ChildProcessWithoutNullStreams | null = null;
   private stdoutBuffer = '';
-  private readonly pending: Array<(state: AudioState | null) => void> = [];
+  private readonly pending: Array<{
+    resolve: (state: AudioState | null) => void;
+    timer: ReturnType<typeof setTimeout>;
+  }> = [];
   private cached: AudioState = { level: 0, muted: false };
   private _available = false;
+  private disposed = false;
+  private respawnAttempts = 0;
+  private respawnTimer: ReturnType<typeof setTimeout> | null = null;
+  private startedAt = 0;
 
   get available(): boolean {
     return this._available;
@@ -115,6 +129,7 @@ export class AudioHost {
 
   start(): boolean {
     if (process.platform !== 'win32') return false;
+    if (this.child) return true;
     try {
       const encoded = Buffer.from(PS_SCRIPT, 'utf16le').toString('base64');
       const child = spawn(
@@ -134,16 +149,11 @@ export class AudioHost {
           console.warn('[LocalTV][audio]', text.slice(0, 300));
         }
       });
-      child.on('exit', () => {
-        this._available = false;
-        this.child = null;
-        this.flushPending(null);
-      });
-      child.on('error', () => {
-        this._available = false;
-      });
+      child.on('exit', () => this.handleChildGone(child));
+      child.on('error', () => this.handleChildGone(child));
       this.child = child;
       this._available = true;
+      this.startedAt = Date.now();
       // Seed the cache with the real current volume.
       void this.send('GET');
       return true;
@@ -170,10 +180,41 @@ export class AudioHost {
   }
 
   dispose(): void {
+    this.disposed = true;
     this._available = false;
+    if (this.respawnTimer) {
+      clearTimeout(this.respawnTimer);
+      this.respawnTimer = null;
+    }
     try { this.child?.stdin.end(); } catch { /* ignore */ }
     try { this.child?.kill(); } catch { /* ignore */ }
     this.child = null;
+  }
+
+  /**
+   * Host process is gone: clear state, then respawn with exponential backoff
+   * (1s / 2s / 4s). After AUDIO_RESPAWN_MAX consecutive failures we give up
+   * until the daemon restarts. A host that lived >30 s counts as stable, so
+   * the attempt counter resets for the next crash.
+   */
+  private handleChildGone(child: ChildProcessWithoutNullStreams): void {
+    if (this.child !== child) return; // exit + error fire for the same child: once only
+    this.child = null;
+    this._available = false;
+    this.flushPending(null);
+    if (this.disposed) return;
+    if (Date.now() - this.startedAt > 30_000) this.respawnAttempts = 0;
+    if (this.respawnAttempts >= AUDIO_RESPAWN_MAX) {
+      console.warn('[LocalTV][audio] host exited repeatedly; giving up until daemon restart');
+      return;
+    }
+    const delay = AUDIO_RESPAWN_BASE_MS * 2 ** this.respawnAttempts;
+    this.respawnAttempts += 1;
+    this.respawnTimer = setTimeout(() => {
+      this.respawnTimer = null;
+      if (!this.disposed) this.start();
+    }, delay);
+    this.respawnTimer.unref?.();
   }
 
   private send(command: string): Promise<AudioState | null> {
@@ -181,12 +222,21 @@ export class AudioHost {
       return Promise.resolve(null);
     }
     return new Promise((resolve) => {
-      this.pending.push(resolve);
+      const entry = {
+        resolve,
+        timer: setTimeout(() => {
+          const idx = this.pending.indexOf(entry);
+          if (idx >= 0) this.pending.splice(idx, 1);
+          resolve(null);
+        }, AUDIO_COMMAND_TIMEOUT_MS),
+      };
+      this.pending.push(entry);
       try {
         this.child!.stdin.write(command + '\n');
       } catch {
         // Drop this resolver back out as a failure.
-        const idx = this.pending.indexOf(resolve);
+        clearTimeout(entry.timer);
+        const idx = this.pending.indexOf(entry);
         if (idx >= 0) this.pending.splice(idx, 1);
         resolve(null);
       }
@@ -200,25 +250,40 @@ export class AudioHost {
       const line = this.stdoutBuffer.slice(0, nl).trim();
       this.stdoutBuffer = this.stdoutBuffer.slice(nl + 1);
       if (!line) continue;
-      let state: AudioState | null = null;
-      // Format: "level|muted" e.g. "42|0"; "ERR" or anything else → null.
-      const parts = line.split('|');
-      if (parts.length === 2) {
-        const level = Number(parts[0]);
-        if (Number.isFinite(level)) {
-          state = { level: Math.max(0, Math.min(100, Math.round(level))), muted: parts[1].trim() === '1' };
-          this.cached = state;
+      // "ERR" → the command failed host-side: resolve one pending as null.
+      if (line === 'ERR') {
+        const entry = this.pending.shift();
+        if (entry) {
+          clearTimeout(entry.timer);
+          entry.resolve(null);
         }
+        continue;
       }
-      const resolve = this.pending.shift();
-      if (resolve) resolve(state);
+      // Format: "level|muted" e.g. "42|0". Anything else is noise and must
+      // NOT consume a pending resolver (it would mis-align responses).
+      const parts = line.split('|');
+      if (parts.length !== 2) continue;
+      const level = Number(parts[0]);
+      if (!Number.isFinite(level)) continue;
+      const state: AudioState = {
+        level: Math.max(0, Math.min(100, Math.round(level))),
+        muted: parts[1].trim() === '1',
+      };
+      this.cached = state;
+      const entry = this.pending.shift();
+      if (entry) {
+        clearTimeout(entry.timer);
+        entry.resolve(state);
+      }
     }
   }
 
   private flushPending(state: AudioState | null): void {
     while (this.pending.length) {
-      const resolve = this.pending.shift();
-      resolve?.(state);
+      const entry = this.pending.shift();
+      if (!entry) continue;
+      clearTimeout(entry.timer);
+      entry.resolve(state);
     }
   }
 }
